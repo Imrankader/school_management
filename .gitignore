@@ -47,3 +47,4 @@ staging/.env.staging.old
 staging/*.secret
 staging/credentials*
 staging/out/
+!staging/.env.staging.example
