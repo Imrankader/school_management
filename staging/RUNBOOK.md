@@ -62,3 +62,14 @@ Empty schema-only copies of the six databases -> `seed_synthetic.py --local` -> 
   without a token: 404 -> 401; anonymous health details hidden; wrong method 500 -> 405);
 * diff of the 79 captured responses: **78 identical**, 1 differs (`GET /api/fees`: 500 -> 405);
 * memory 337 MB, 2 connections per database.
+
+## Learned on the real schema-only branch (2026-11-12)
+
+* The real production schema has **no `attendance.student_id`** (a legacy column that exists only in the local dev database).
+  The seed rolled back cleanly on it and was fixed. Lesson: local dev schemas drift from production; the schema-only branch is the truth.
+* `seed_synthetic.py --reset` truncates every table of the six STAGING databases (only after `guard.sh` passes) so a failed run can be repeated;
+  the credentials file is written before seeding so it always matches the seeded hashes.
+* Run the orchestrator from the repo root: Git Bash cannot open absolute Windows paths that contain spaces.
+* Children of `staging-base` inherit its role password (it is not a protected branch), so their env files can reuse it - copied locally
+  by script, never through chat. Their endpoint hosts are non-secret and come from branch metadata.
+* `staging-base` shows autoscaling 0.25-8 CU; create the children with max 1 CU.

@@ -49,10 +49,18 @@ def read_env(path):
     return env
 
 
-def build_script(module, vars_):
+RESET = r"""
+DO $rs$ DECLARE t text; BEGIN
+  SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO t FROM pg_tables WHERE schemaname = 'public';
+  IF t IS NOT NULL THEN EXECUTE 'TRUNCATE ' || t || ' RESTART IDENTITY CASCADE'; END IF;
+END $rs$;
+"""
+
+
+def build_script(module, vars_, reset=False):
     prelude = (SQLDIR / "_prelude.sql").read_text(encoding="utf-8")
     body = (SQLDIR / f"seed_{module}.sql").read_text(encoding="utf-8")
-    return "\\set ON_ERROR_STOP on\nBEGIN;\n" + prelude + "\n" + body + "\n" + SETVAL + "\nCOMMIT;\nSELECT 'SEED_OK " + module + "';\n"
+    return "\\set ON_ERROR_STOP on\nBEGIN;\n" + (RESET if reset else "") + prelude + "\n" + body + "\n" + SETVAL + "\nCOMMIT;\nSELECT 'SEED_OK " + module + "';\n"
 
 
 def psql_cmd(args, module, vars_):
@@ -75,26 +83,21 @@ def main():
     g.add_argument("--local")
     g.add_argument("--env-file")
     ap.add_argument("--credentials", default=str(HERE.parent / "credentials.txt"))
+    ap.add_argument("--reset", action="store_true", help="TRUNCATE every table of the six STAGING databases first (guard-checked); needed to re-seed")
     args = ap.parse_args()
 
     if args.env_file:
-        r = subprocess.run(["bash", str(HERE / "guard.sh"), args.env_file], capture_output=True, text=True)
-        print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "guard produced no output")
+        # Git Bash cannot open absolute Windows paths containing spaces: run from the repo root with relative paths
+        root = HERE.parent.parent
+        rel_env = pathlib.Path(os.path.relpath(pathlib.Path(args.env_file).resolve(), root)).as_posix()
+        r = subprocess.run(["bash", "staging/scripts/guard.sh", rel_env], capture_output=True, text=True, cwd=root)
+        print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "guard produced no output: " + r.stderr.strip()[:200])
         if r.returncode != 0:
             sys.exit("REFUSING to seed: guard.sh did not pass")
 
     pw = {k: make_password() for k in ("superadmin", "admin", "teacher", "parent")}
     vars_ = {f"{k}_hash": bcrypt_hash(v) for k, v in pw.items()}
     vars_["unusable_hash"] = bcrypt_hash(make_password())          # nobody knows this password
-
-    for m in MODS:
-        cmd, penv = psql_cmd(args, m, vars_)
-        p = subprocess.run(cmd, input=build_script(m, vars_), capture_output=True, text=True, env=penv, encoding="utf-8")
-        ok = f"SEED_OK {m}" in p.stdout
-        err = [l for l in p.stderr.splitlines() if "ERROR" in l or "FATAL" in l]
-        print(("OK   " if ok else "FAIL ") + m + ("" if ok else "  " + (err[0][:200] if err else p.stderr.strip()[:200])))
-        if not ok:
-            sys.exit(f"seeding stopped at {m}; earlier modules stay seeded, the failed one rolled back")
 
     cred = pathlib.Path(args.credentials)
     cred.write_text(
@@ -111,6 +114,15 @@ def main():
         os.chmod(cred, 0o600)
     except OSError:
         pass
+    for m in MODS:
+        cmd, penv = psql_cmd(args, m, vars_)
+        p = subprocess.run(cmd, input=build_script(m, vars_, args.reset), capture_output=True, text=True, env=penv, encoding="utf-8")
+        ok = f"SEED_OK {m}" in p.stdout
+        err = [l for l in p.stderr.splitlines() if "ERROR" in l or "FATAL" in l]
+        print(("OK   " if ok else "FAIL ") + m + ("" if ok else "  " + (err[0][:200] if err else p.stderr.strip()[:200])))
+        if not ok:
+            sys.exit(f"seeding stopped at {m}; earlier modules stay seeded, the failed one rolled back")
+
     print(f"credentials written to {cred} (not printed)")
 
 

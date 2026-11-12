@@ -4,14 +4,15 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- 10 days for students 1-40 and 81-100, and for teachers (user ids 4-11)
-INSERT INTO attendance (date, status, student_id, person_id, person_type, school_id)
-SELECT current_date - d, CASE WHEN (st.id + d) % 9 = 0 THEN 'ABSENT' ELSE 'PRESENT' END, st.id, st.id, 'STUDENT', st.school_id
+-- 10 days for students 1-40 and 81-100, and for teachers (user ids 4-11).
+-- NOTE: no student_id column: the real production schema does not have the legacy attendance.student_id.
+INSERT INTO attendance (date, status, person_id, person_type, school_id)
+SELECT current_date - d, CASE WHEN (st.id + d) % 9 = 0 THEN 'ABSENT' ELSE 'PRESENT' END, st.id, 'STUDENT', st.school_id
   FROM _stu st CROSS JOIN generate_series(0, 9) d
  WHERE st.id <= 40 OR st.id BETWEEN 81 AND 100;
 
-INSERT INTO attendance (date, status, student_id, person_id, person_type, school_id)
-SELECT current_date - d, 'PRESENT', NULL, 3 + t, 'TEACHER', CASE WHEN t <= 4 THEN 1 ELSE 2 END
+INSERT INTO attendance (date, status, person_id, person_type, school_id)
+SELECT current_date - d, 'PRESENT', 3 + t, 'TEACHER', CASE WHEN t <= 4 THEN 1 ELSE 2 END
   FROM generate_series(1, 8) t CROSS JOIN generate_series(0, 9) d;
 
 INSERT INTO holidays (date, name, description, holiday_type, school_id) VALUES
