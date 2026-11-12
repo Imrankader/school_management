@@ -40,3 +40,10 @@ skills-lock.json
 .deploy-backups/
 .vercel
 .env*
+
+# Local staging: real env files / generated credentials never get committed
+staging/.env.staging
+staging/.env.staging.old
+staging/*.secret
+staging/credentials*
+staging/out/

@@ -1,0 +1,31 @@
+# Local staging stack (PC + Neon staging branches). Nothing here can reach production:
+#  - it reads ONLY the env files in this folder, never school-management/.env
+#  - run scripts/guard.sh on each env file first; it refuses anything that overlaps production
+#  - ports are bound to 127.0.0.1, so nothing is exposed to the network
+#
+#   docker compose -f docker-compose.staging.yml --profile new up -d     # modular monolith  -> http://localhost:7861
+#   docker compose -f docker-compose.staging.yml --profile old up -d     # current production image -> http://localhost:7862
+#
+# Run ONE profile at a time on this PC (RAM): the old image needs ~2.3 GB, the new one ~0.35 GB.
+name: school-staging
+
+services:
+  app-new:
+    profiles: ["new"]
+    image: school-monolith:staging
+    env_file: [.env.staging]
+    environment:
+      PORT: "7860"
+    ports: ["127.0.0.1:7861:7860"]
+    mem_limit: 700m
+    restart: "no"
+
+  app-old:
+    profiles: ["old"]
+    image: school-railway:9cbfa58
+    env_file: [.env.staging.old]
+    environment:
+      PORT: "7860"
+    ports: ["127.0.0.1:7862:7860"]
+    mem_limit: 2800m
+    restart: "no"
