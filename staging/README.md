@@ -1,6 +1,13 @@
 # Staging (local PC + Neon staging branches)
 
-**Status: waiting for approval.** No Neon branch exists yet. Everything in this folder is local and was tested
+**Status: waiting for approval.** No Neon branch exists yet.
+
+> **Read first: [`docs/modular-monolith-staging-security-review.md`](../docs/modular-monolith-staging-security-review.md).**
+> The security review changed this plan: (1) protect the `production` branch before anything is created (otherwise child
+> branches inherit production's passwords); (2) do NOT use the Neon `run_sql` / `get_connection_string` tools (they default
+> to production and print secrets) - masking/seeding goes through `psql` on a `guard.sh`-checked URL, and you copy the
+> staging connection strings from the console yourself; (3) **recommended: schema-only branch + synthetic data (Option S)**;
+> the masked-copy flow described below is Option M and is built and tested (`staging/sql`, `staging/scripts`). Everything in this folder is local and was tested
 without any production or Neon contact.
 
 ## Resources (exact)
@@ -26,8 +33,8 @@ production (live, untouched)
 * Reset = Neon "reset from parent". Teardown = delete `staging-old`, `staging-new`, then `staging-base`.
 
 ### Neon operations I will use (and nothing else)
-`create_branch` (3, parent = production / staging-base), `describe/list` (read-only), `run_sql` or `psql` **only on
-staging-* endpoints**, `reset_postgres_role_password` **only on staging-* branches**, `update_postgres_endpoint`
+`create_branch` (explicit parent ids), `describe/list` (read-only), `psql` **only on a guard-checked staging-* URL** (never the
+MCP `run_sql`, which defaults to production), `reset_postgres_role_password` **only on staging-* branches**, `update_postgres_endpoint`
 (staging-* compute cap), `reset_from_parent` (staging-old/new only), `delete_branch` (staging-* only).
 Never: any write, reset, restore, delete, role or endpoint change on `production`.
 
@@ -42,8 +49,8 @@ Never: any write, reset, restore, delete, role or endpoint change on `production
 | Data | Masking |
 |---|---|
 | students: name, admission no., address, father/mother/guardian names, 5 phone columns, photo, parent `password_hash` | `Student <id>`, `ADM<id>`, `Address <id>`, `Father/Mother/Guardian of <id>`, synthetic numbers unique per id/column, photo `NULL`, hash replaced |
-| students: date of birth | generalised to mid-year (age preserved) |
-| users (staff + parents): name, email, password, assigned class kept | `Staff/Parent <id>`, `user<id>@staging.invalid`, unusable hash. **No real password works in staging.** |
+| students: date of birth, blood group | birth date generalised to July 1 (age preserved); blood group replaced by a synthetic value |
+| users (staff + parents): name, email, password, date of birth (assigned class kept) | `Admin/Teacher/Parent <id>`, `user<id>@staging.invalid`, unusable hash, birth date generalised to July 1. **No real password works in staging.** |
 | auth audit log: actor/target email, details | masked consistently with users; details cleared |
 | academic: marks/board-result student name + admission no., board-result photo/school name/phone/area/pincode, remarks, class-schedule teacher names | derived from student id / `Teacher <n>`; photo and free text cleared |
 | attendance: leave reason, review note, recorded_by, teacher names | masked / cleared |
