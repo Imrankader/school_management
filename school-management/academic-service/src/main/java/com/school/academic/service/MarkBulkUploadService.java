@@ -226,7 +226,7 @@ public class MarkBulkUploadService {
      * Processes a mark sheet upload for one exam. Valid entries are saved (created or updated);
      * every problem is reported per row / subject.
      */
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public BulkUploadResult processBulkUpload(MultipartFile file, String examName, Long schoolId) throws IOException {
         AcademicService.requireSchoolId(schoolId);
         if (file.isEmpty()) {

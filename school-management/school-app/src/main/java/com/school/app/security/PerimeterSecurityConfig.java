@@ -1,0 +1,83 @@
+package com.school.app.security;
+
+import com.school.auth.security.JwtAuthFilter;
+import jakarta.servlet.DispatcherType;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+/**
+ * The security perimeter. This replaces the API gateway's JWT filter AND the auth service's own chain.
+ *
+ * Why this matters: the business controllers authorise using the Authorization header themselves, and treat a
+ * request with NO Authorization header as a trusted in-process "internal" call (the caller may then supply
+ * schoolId itself). The only thing that ever kept outside callers away from that branch was the gateway
+ * rejecting every /api/** request without a valid token. So this chain is DEFAULT DENY: every request needs a
+ * valid token unless it is explicitly listed as public below.
+ *
+ * Behaviour kept from the old stack:
+ *  - missing / bad / expired token  -> 401, empty body (what the gateway returned)
+ *  - authenticated but wrong role   -> 403 (what the auth service returned)
+ *  - public: POST login, parent-login, register; CORS preflight
+ * Deliberately stricter than before: the three public auth paths are POST-only (the gateway let any HTTP method
+ * through), and only /actuator/health and /actuator/info are public (the old auth service allowed /actuator/**).
+ */
+@Configuration
+@EnableWebSecurity
+public class PerimeterSecurityConfig {
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
+        http
+            .csrf(AbstractHttpConfigurer::disable)
+            .cors(Customizer.withDefaults())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .authorizeHttpRequests(auth -> auth
+                    // Container error re-dispatch (/error). Without this, every sendError() status -- 403 from a role
+                    // rule, 404, 405 -- is re-checked as an unauthenticated request and rewritten to 401.
+                    // A client calling /error directly is a normal REQUEST dispatch and still needs a token.
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                    // CORS preflight is answered by the CORS filter before reaching here; this only lets a bare OPTIONS through.
+                    .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/parent-login", "/api/auth/register").permitAll()
+                    // ---- role rules for /api/auth/** : moved verbatim from the auth service's SecurityConfig ----
+                    .requestMatchers("/api/auth/parents", "/api/auth/parents/**").hasRole("ADMIN")
+                    .requestMatchers("/api/auth/staff", "/api/auth/staff/**").hasRole("ADMIN")
+                    .requestMatchers("/api/auth/users/**").hasRole("ADMIN")
+                    .requestMatchers("/api/auth/audit-log", "/api/auth/audit-log/**").hasRole("ADMIN")
+                    .requestMatchers("/api/auth/feature-toggles/all").hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.PUT, "/api/auth/feature-toggles").hasRole("ADMIN")
+                    .requestMatchers("/api/auth/schools/me", "/api/auth/schools/me/modules").hasRole("ADMIN")
+                    .requestMatchers("/api/auth/schools", "/api/auth/schools/**").hasRole("SUPER_ADMIN")
+                    .requestMatchers("/api/auth/vacancies", "/api/auth/vacancies/**").hasRole("ADMIN")
+                    // ------------------------------------------------------------------------------------------
+                    .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                    .anyRequest().authenticated()
+            )
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    /**
+     * JwtAuthFilter is a @Component, which Boot would also register as a plain servlet filter. It belongs only in the
+     * security chain above, so switch the automatic registration off.
+     */
+    @Bean
+    public FilterRegistrationBean<JwtAuthFilter> jwtAuthFilterRegistration(JwtAuthFilter filter) {
+        FilterRegistrationBean<JwtAuthFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+}

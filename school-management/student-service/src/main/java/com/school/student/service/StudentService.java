@@ -304,7 +304,7 @@ public class StudentService {
      * are untouched (same as a single delete already leaves them), since they're separate
      * databases with no cross-service cascade in this architecture.
      */
-    @Transactional
+    @Transactional(transactionManager = "studentTransactionManager")
     public long clearAllStudents(Long schoolId) {
         long count = studentRepository.deleteBySchoolId(schoolId);
         log.warn("Cleared all student records for schoolId {}: {} deleted", schoolId, count);

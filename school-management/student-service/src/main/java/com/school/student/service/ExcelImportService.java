@@ -423,7 +423,7 @@ public class ExcelImportService {
         return executeBulkUpload(file, expectedClassName, false, schoolId);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(transactionManager = "studentTransactionManager", rollbackFor = Exception.class)
     public BulkUploadResult processBulkUpload(MultipartFile file, String expectedClassName, Long schoolId) throws IOException {
         return executeBulkUpload(file, expectedClassName, true, schoolId);
     }

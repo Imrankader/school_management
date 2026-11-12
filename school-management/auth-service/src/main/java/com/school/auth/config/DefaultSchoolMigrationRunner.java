@@ -36,7 +36,7 @@ public class DefaultSchoolMigrationRunner implements CommandLineRunner {
     private String defaultSchoolName;
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = "authTransactionManager")
     public void run(String... args) {
         if (schoolRepository.count() > 0) {
             return;

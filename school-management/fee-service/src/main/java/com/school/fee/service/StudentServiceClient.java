@@ -1,152 +1,63 @@
 package com.school.fee.service;
 
+import com.school.common.module.StudentModuleApi;
 import com.school.fee.dto.StudentInfoDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+/**
+ * Reads student data from the student module. This used to be an HTTP client of student-service; it now calls the
+ * student module in-process but keeps the same public methods, the same mapping and the same
+ * "log and return empty" fallbacks.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class StudentServiceClient {
 
-    @Qualifier("loadBalancedRestTemplate")
-    private final RestTemplate loadBalancedRestTemplate;
-
-    @Qualifier("restTemplate")
-    private final RestTemplate directRestTemplate;
-
-    private static final String LB_BASE = "http://STUDENT-SERVICE/api/students";
-    private static final String DIRECT_BASE = "http://localhost:8082/api/students";
+    private final StudentModuleApi studentModule;
 
     public List<String> getDistinctClasses(Long schoolId) {
         try {
-            return fetchClasses(loadBalancedRestTemplate, URI.create(LB_BASE + "/classes?schoolId=" + schoolId));
-        } catch (Exception e1) {
-            try {
-                return fetchClasses(directRestTemplate, URI.create(DIRECT_BASE + "/classes?schoolId=" + schoolId));
-            } catch (Exception e2) {
-                log.error("Failed to fetch classes: {}", e2.getMessage());
-                return Collections.emptyList();
-            }
+            return studentModule.distinctClasses(schoolId);
+        } catch (Exception e) {
+            log.error("Failed to fetch classes: {}", e.getMessage());
+            return Collections.emptyList();
         }
     }
 
     public Map<String, List<StudentInfoDTO>> getActiveStudentsGroupedByClass(Long schoolId) {
         try {
-            return fetchGroupedStudents(loadBalancedRestTemplate, URI.create(LB_BASE + "/active-by-class?schoolId=" + schoolId));
-        } catch (Exception e1) {
-            try {
-                return fetchGroupedStudents(directRestTemplate, URI.create(DIRECT_BASE + "/active-by-class?schoolId=" + schoolId));
-            } catch (Exception e2) {
-                log.error("Failed to fetch grouped active students: {}", e2.getMessage());
-                return Collections.emptyMap();
+            Map<String, List<StudentInfoDTO>> result = new LinkedHashMap<>();
+            for (Map.Entry<String, List<Map<String, Object>>> entry : studentModule.activeStudentsGroupedByClass(schoolId).entrySet()) {
+                result.put(entry.getKey(), mapToStudentInfoList(entry.getValue()));
             }
+            return result;
+        } catch (Exception e) {
+            log.error("Failed to fetch grouped active students: {}", e.getMessage());
+            return Collections.emptyMap();
         }
     }
 
     public List<StudentInfoDTO> getActiveStudentsByClass(String className, Long schoolId) {
-        String encodedClass = org.springframework.web.util.UriUtils.encodePathSegment(className, StandardCharsets.UTF_8);
         try {
-            return fetchStudentsList(loadBalancedRestTemplate, URI.create(LB_BASE + "/class/" + encodedClass + "/active?schoolId=" + schoolId));
-        } catch (Exception e1) {
-            try {
-                return fetchStudentsList(directRestTemplate, URI.create(DIRECT_BASE + "/class/" + encodedClass + "/active?schoolId=" + schoolId));
-            } catch (Exception e2) {
-                log.error("Failed to fetch active students for {}: {}", className, e2.getMessage());
-                return Collections.emptyList();
-            }
+            return mapToStudentInfoList(studentModule.activeStudentsByClass(className, schoolId));
+        } catch (Exception e) {
+            log.error("Failed to fetch active students for {}: {}", className, e.getMessage());
+            return Collections.emptyList();
         }
     }
 
     public List<StudentInfoDTO> getAllStudents(Long schoolId) {
         try {
-            return fetchAllStudentsPaged(loadBalancedRestTemplate, URI.create(LB_BASE + "?page=1&pageSize=10000&schoolId=" + schoolId));
-        } catch (Exception e1) {
-            try {
-                return fetchAllStudentsPaged(directRestTemplate, URI.create(DIRECT_BASE + "?page=1&pageSize=10000&schoolId=" + schoolId));
-            } catch (Exception e2) {
-                log.error("Failed to fetch all students: {}", e2.getMessage());
-                return Collections.emptyList();
-            }
+            return mapToStudentInfoList(studentModule.allStudents(schoolId));
+        } catch (Exception e) {
+            log.error("Failed to fetch all students: {}", e.getMessage());
+            return Collections.emptyList();
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<String> fetchClasses(RestTemplate restTemplate, URI uri) {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                uri,
-                HttpMethod.GET,
-                null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
-        );
-        if (response.getBody() != null && response.getBody().get("data") instanceof List) {
-            return (List<String>) response.getBody().get("data");
-        }
-        return Collections.emptyList();
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, List<StudentInfoDTO>> fetchGroupedStudents(RestTemplate restTemplate, URI uri) {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                uri,
-                HttpMethod.GET,
-                null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
-        );
-        if (response.getBody() != null && response.getBody().get("data") instanceof Map) {
-            Map<String, Object> dataMap = (Map<String, Object>) response.getBody().get("data");
-            Map<String, List<StudentInfoDTO>> result = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> entry : dataMap.entrySet()) {
-                if (entry.getValue() instanceof List) {
-                    result.put(entry.getKey(), mapToStudentInfoList((List<Map<String, Object>>) entry.getValue()));
-                }
-            }
-            return result;
-        }
-        return Collections.emptyMap();
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<StudentInfoDTO> fetchStudentsList(RestTemplate restTemplate, URI uri) {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                uri,
-                HttpMethod.GET,
-                null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
-        );
-        if (response.getBody() != null && response.getBody().get("data") instanceof List) {
-            List<Map<String, Object>> list = (List<Map<String, Object>>) response.getBody().get("data");
-            return mapToStudentInfoList(list);
-        }
-        return Collections.emptyList();
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<StudentInfoDTO> fetchAllStudentsPaged(RestTemplate restTemplate, URI uri) {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                uri,
-                HttpMethod.GET,
-                null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
-        );
-        if (response.getBody() != null && response.getBody().get("data") instanceof Map) {
-            Map<String, Object> pageData = (Map<String, Object>) response.getBody().get("data");
-            if (pageData.get("data") instanceof List) {
-                List<Map<String, Object>> list = (List<Map<String, Object>>) pageData.get("data");
-                return mapToStudentInfoList(list);
-            }
-        }
-        return Collections.emptyList();
     }
 
     private List<StudentInfoDTO> mapToStudentInfoList(List<Map<String, Object>> list) {

@@ -7,6 +7,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -27,6 +28,7 @@ public class SchoolIdBackfillRunner implements CommandLineRunner {
             "academic_classes", "exams", "homework", "subjects", "marks", "board_results", "class_schedule"
     };
 
+    @Qualifier("academicDataSource")
     private final DataSource dataSource;
 
     @Override

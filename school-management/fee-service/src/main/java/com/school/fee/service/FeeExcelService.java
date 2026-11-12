@@ -290,7 +290,7 @@ public class FeeExcelService {
      * validates that the student actually belongs to that class, and enforces atomicity:
      * if any row fails validation, zero records are committed.
      */
-    @Transactional
+    @Transactional(transactionManager = "feeTransactionManager")
     public BulkUploadBillingResult processBulkUpload(String expectedClassName, MultipartFile file, Long schoolId) throws IOException {
         FeeService.requireSchoolId(schoolId);
         if (file.isEmpty()) {

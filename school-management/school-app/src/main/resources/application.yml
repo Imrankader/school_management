@@ -1,0 +1,84 @@
+server:
+  port: 8080
+  # gzip JSON responses to the browser (student lists, marks, billing tables) -- was on the gateway
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/plain,text/html,text/css,application/javascript
+    min-response-size: 1024
+
+spring:
+  application:
+    name: SCHOOL-MANAGEMENT
+  # Shared by all six module pools (DB_USERNAME / DB_PASSWORD / pool sizing env vars work as before).
+  datasource:
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      keepalive-time: 30000
+      minimum-idle: 2
+      maximum-pool-size: 10
+      connection-test-query: SELECT 1
+      validation-timeout: 5000
+  jpa:
+    hibernate:
+      # validate: the monolith never changes a schema by itself. Override with SPRING_JPA_HIBERNATE_DDL_AUTO
+      # (e.g. "update" for a throw-away local database) -- never for production.
+      ddl-auto: validate
+    show-sql: false
+    # Open-session-in-view is registered per EntityManagerFactory in WebConfig (Boot cannot do it for six).
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+
+# One database per module. Same environment variables and local defaults as the six services had.
+school:
+  databases:
+    auth:
+      url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/sms_auth_db}
+    student:
+      url: ${STUDENT_DB_URL:jdbc:postgresql://localhost:5432/sms_student_db}
+    academic:
+      url: ${ACADEMIC_DB_URL:jdbc:postgresql://localhost:5432/sms_academic_db}
+    attendance:
+      url: ${ATTENDANCE_DB_URL:jdbc:postgresql://localhost:5432/sms_attendance_db}
+    fee:
+      url: ${FEE_DB_URL:jdbc:postgresql://localhost:5432/sms_fee_db}
+    notification:
+      url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/sms_notification_db}
+
+app:
+  bootstrap-admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    name: ${BOOTSTRAP_ADMIN_NAME:School Admin}
+  bootstrap-superadmin:
+    email: ${BOOTSTRAP_SUPERADMIN_EMAIL:}
+    password: ${BOOTSTRAP_SUPERADMIN_PASSWORD:}
+    name: ${BOOTSTRAP_SUPERADMIN_NAME:Super Admin}
+  default-school:
+    name: ${DEFAULT_SCHOOL_NAME:Default School}
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 86400000  # 24 hours in ms
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # The gateway used to hide all of this; the monolith owns the databases, so only SUPER_ADMIN sees details.
+      show-details: when-authorized
+      roles: SUPER_ADMIN
+
+logging:
+  level:
+    com.school.auth: INFO

@@ -7,6 +7,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -25,6 +26,7 @@ public class SchoolIdBackfillRunner implements CommandLineRunner {
             "holidays", "attendance", "leave_reasons", "leave_requests", "teacher_leave_requests"
     };
 
+    @Qualifier("attendanceDataSource")
     private final DataSource dataSource;
 
     @Override

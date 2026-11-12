@@ -293,7 +293,7 @@ public class FeeService {
      * Create or update fee record for an individual active student.
      * Enforces consistency: Total = Terms + Bus + Exam, Outstanding = Total - Paid.
      */
-    @Transactional
+    @Transactional(transactionManager = "feeTransactionManager")
     public FeeDTO createOrUpdateFee(FeeDTO dto, Long schoolId) {
         requireSchoolId(schoolId);
         if (dto.getStudentId() == null) {
@@ -469,7 +469,7 @@ public class FeeService {
      * Record a payment against a fee.
      * Automatically updates paidAmount, pendingAmount, and status on the fee.
      */
-    @Transactional
+    @Transactional(transactionManager = "feeTransactionManager")
     public Payment recordPayment(Long feeId, Payment payment, Long schoolId) {
         Fee fee = feeRepository.findByIdAndSchoolId(feeId, schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("Fee", "id", feeId));

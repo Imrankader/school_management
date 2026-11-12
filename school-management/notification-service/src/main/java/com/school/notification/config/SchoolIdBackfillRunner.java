@@ -7,6 +7,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -21,6 +22,7 @@ import java.sql.Statement;
 @Order(0)
 public class SchoolIdBackfillRunner implements CommandLineRunner {
 
+    @Qualifier("notificationDataSource")
     private final DataSource dataSource;
 
     @Override

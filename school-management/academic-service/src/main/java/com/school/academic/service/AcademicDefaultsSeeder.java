@@ -38,10 +38,10 @@ public class AcademicDefaultsSeeder {
     private final SubjectRepository subjectRepository;
     private final AcademicClassRepository classRepository;
 
-    @PersistenceContext
+    @PersistenceContext(unitName = "academic")
     private EntityManager entityManager;
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public void ensureSeeded(Long schoolId) {
         if (schoolId == null || markerRepository.existsById(schoolId)) {
             return;

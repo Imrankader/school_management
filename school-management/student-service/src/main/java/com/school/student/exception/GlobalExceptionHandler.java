@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * Global exception handler for student-service.
  */
-@RestControllerAdvice
+@RestControllerAdvice(basePackages = "com.school.student")
 @Slf4j
 public class GlobalExceptionHandler {
 

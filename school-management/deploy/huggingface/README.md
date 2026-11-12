@@ -8,4 +8,4 @@ app_port: 7860
 pinned: false
 ---
 
-Backend (API gateway + 7 Spring Boot services). Configuration comes from Space secrets.
+Backend (one Spring Boot application: a modular monolith made of the auth, student, academic, attendance, fee and notification modules). Configuration comes from Space secrets.

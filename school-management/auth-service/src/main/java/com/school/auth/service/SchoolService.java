@@ -33,7 +33,7 @@ public class SchoolService {
     private final com.school.auth.repository.SchoolModuleToggleRepository moduleToggleRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Transactional
+    @Transactional(transactionManager = "authTransactionManager")
     public SchoolDTO createSchool(CreateSchoolRequest request) {
         if (userRepository.existsByEmail(request.getAdminEmail())) {
             throw new BadRequestException("Email is already registered: " + request.getAdminEmail());
@@ -72,7 +72,7 @@ public class SchoolService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(transactionManager = "authTransactionManager")
     public SchoolDTO updateSubscription(Long schoolId, UpdateSubscriptionRequest request) {
         School school = schoolRepository.findById(schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("School", "id", schoolId));
@@ -103,7 +103,7 @@ public class SchoolService {
      * scoped to a schoolId that no longer resolves to a School, which keeps them isolated from
      * every other school exactly as before, just orphaned rather than actively served.
      */
-    @Transactional
+    @Transactional(transactionManager = "authTransactionManager")
     public void deleteSchool(Long schoolId) {
         School school = schoolRepository.findById(schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("School", "id", schoolId));

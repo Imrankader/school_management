@@ -91,7 +91,7 @@ public class AcademicService {
         return subjectRepository.findByClassIdAndSchoolId(classId, schoolId);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public Subject createSubject(Subject subject, Long schoolId) {
         requireSchoolId(schoolId);
         if (subject.getName() == null || subject.getName().trim().isEmpty()) {
@@ -113,7 +113,7 @@ public class AcademicService {
         return subjectRepository.save(subject);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public Subject updateSubject(Long id, Subject updated, Long schoolId) {
         Subject existing = getSubjectById(id, schoolId);
         if (updated.getName() == null || updated.getName().trim().isEmpty()) {
@@ -142,7 +142,7 @@ public class AcademicService {
         return saved;
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public void deleteSubject(Long id, Long schoolId) {
         Subject existing = getSubjectById(id, schoolId);
         if (markRepository.existsBySubjectIdOrSubjectNameAndSchoolId(id, existing.getName(), schoolId)) {
@@ -164,7 +164,7 @@ public class AcademicService {
                 .orElseThrow(() -> new ResourceNotFoundException("Exam", "id", id));
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public Exam createExam(Exam exam, Long schoolId) {
         requireSchoolId(schoolId);
         if (exam.getName() == null || exam.getName().trim().isEmpty()) {
@@ -183,7 +183,7 @@ public class AcademicService {
         return examRepository.save(exam);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public Exam updateExam(Long id, Exam updated, Long schoolId) {
         Exam existing = getExamById(id, schoolId);
         if (updated.getName() == null || updated.getName().trim().isEmpty()) {
@@ -213,7 +213,7 @@ public class AcademicService {
         return saved;
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public void deleteExam(Long id, Long schoolId) {
         Exam existing = getExamById(id, schoolId);
         if (markRepository.existsByExamIdOrExamNameAndSchoolId(id, existing.getName(), schoolId)) {
@@ -393,7 +393,7 @@ public class AcademicService {
     }
 
     /** Scoped variant for an external (ADMIN, JWT-bearing) caller. */
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public long deleteMarksByStudent(Long studentId, Long schoolId) {
         return markRepository.deleteByStudentIdAndSchoolId(studentId, schoolId);
     }
@@ -405,7 +405,7 @@ public class AcademicService {
      * own delete path (see StudentService.deleteStudent) is itself schoolId-scoped, so this only
      * ever fires for a student that genuinely belonged to the deleting admin's own school.
      */
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public long deleteMarksByStudent(Long studentId) {
         return markRepository.deleteByStudentId(studentId);
     }
@@ -487,7 +487,7 @@ public class AcademicService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public BoardResultDTO createBoardResult(BoardResultDTO dto, Long schoolId) {
         BoardResult result = BoardResult.builder()
                 .studentId(dto.getStudentId())
@@ -509,7 +509,7 @@ public class AcademicService {
         return toBoardResultDTO(saved);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "academicTransactionManager")
     public BoardResultDTO updateBoardResult(Long id, BoardResultDTO dto, Long schoolId) {
         BoardResult existing = (schoolId == null
                 ? boardResultRepository.findById(id)

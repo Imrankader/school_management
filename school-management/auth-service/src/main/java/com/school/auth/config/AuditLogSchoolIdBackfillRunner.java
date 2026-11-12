@@ -30,7 +30,7 @@ public class AuditLogSchoolIdBackfillRunner implements CommandLineRunner {
     private final UserRepository userRepository;
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = "authTransactionManager")
     public void run(String... args) {
         List<AuditLogEntry> toBackfill = auditLogRepository.findAll().stream()
                 .filter(e -> e.getSchoolId() == null)
