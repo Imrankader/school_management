@@ -26,7 +26,7 @@ Both apps ran locally in Docker (127.0.0.1 only) against the remote branches. Ev
 | 79 read-only endpoints, old vs new on identical resettable copies | **78 byte-identical**; 1 differs: `GET /api/fees` 500 -> 405 (intended) |
 | Cross-module flows (parent login, delete student -> marks removed, leave -> notification) | pass on both |
 | Tenant isolation (school-1 admin cannot read school-2 data) | pass |
-| Known pre-existing findings still present | F5 (parent can read another child's attendance), F6 (two `Authorization` headers skip the ownership check; returns 0 rows) |
+| Known pre-existing findings at the time of this run | F5 (parent can read another child's attendance), F6 (two `Authorization` headers skip the ownership check; returns 0 rows) - both fixed afterwards, see the security review |
 | Memory, monolith | 308 MB at start, 324 MB after the full regression (limit set to 700 MB); old image: 1.92 GB for its 8 JVMs |
 | DB connections, monolith | 16 total at peak across the six databases (pool cap 3 each): auth 4, attendance 3, student 3, academic 2, fee 2, notification 2 |
 
@@ -55,6 +55,6 @@ Why it is safe: `ddl-auto: validate` means the monolith never changed the schema
 ## Open items
 
 * Frontend login by you (admin, teacher, parent) with `VITE_API_URL=http://localhost:7861 npm run dev -- --port 5174` (start the monolith first: `docker compose -f staging/docker-compose.staging.yml --profile new up -d`).
-* F5 / F6 fixes (separate code change, needs approval).
+* F5 / F6: **fixed** (see the security review). The staging image `school-monolith:staging` predates the fix: rebuild it before any further staging run.
 * Teardown: delete `staging-old`, `staging-new` (expire 2026-11-19) and `staging-base` (no expiry; must be deleted after its children), delete `staging/credentials.txt` and the `staging/.env.staging*` files and your Downloads `env (1).txt`.
 * Production cutover (Phase 4/5) remains a separate decision.

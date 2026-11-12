@@ -53,6 +53,29 @@ public class AttendanceController {
                 .body(ApiResponse.error("You are not authorized to perform this action."));
     }
 
+    /**
+     * Ownership check for reading ONE person's attendance. A PARENT may only read the attendance of the child linked
+     * to their own token (personType STUDENT and personId == the token's studentId); every other authenticated role
+     * keeps its existing access. 401 for a missing/invalid token, 403 for a parent asking about anyone else.
+     */
+    private <T> ResponseEntity<ApiResponse<T>> denyUnlessOwnerOrStaff(
+            String authHeader, com.school.common.enums.PersonType personType, Long personId) {
+        String token = jwtDecoder.extractRaw(authHeader);
+        if (token == null || !jwtDecoder.isValidToken(token)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error("Missing or invalid authentication token."));
+        }
+        if ("PARENT".equalsIgnoreCase(jwtDecoder.getRole(token))) {
+            Long linkedStudentId = jwtDecoder.getStudentId(token);
+            if (personType != com.school.common.enums.PersonType.STUDENT
+                    || linkedStudentId == null || !linkedStudentId.equals(personId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("You can only view the attendance of your linked child."));
+            }
+        }
+        return null;
+    }
+
     // ---- Attendance ----
 
     /** POST /api/attendance — Mark attendance */
@@ -60,6 +83,8 @@ public class AttendanceController {
     public ResponseEntity<ApiResponse<AttendanceDTO>> markAttendance(
             @Valid @RequestBody AttendanceDTO dto,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<AttendanceDTO>> denied = denyUnlessRole(authHeader, "ADMIN", "TEACHER");
+        if (denied != null) return denied;
         AttendanceDTO marked = attendanceService.markAttendance(dto, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Attendance marked successfully", marked));
@@ -71,6 +96,8 @@ public class AttendanceController {
             @PathVariable("personType") com.school.common.enums.PersonType personType,
             @PathVariable("personId") Long personId,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<AttendanceDTO>>> denied = denyUnlessOwnerOrStaff(authHeader, personType, personId);
+        if (denied != null) return denied;
         List<AttendanceDTO> attendance = attendanceService.getAttendanceByPerson(personType, personId, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(attendance));
     }
@@ -81,6 +108,8 @@ public class AttendanceController {
             @PathVariable("personType") com.school.common.enums.PersonType personType,
             @PathVariable("personId") Long personId,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<AttendanceDTO>> denied = denyUnlessOwnerOrStaff(authHeader, personType, personId);
+        if (denied != null) return denied;
         AttendanceDTO attendance = attendanceService.getTodayAttendance(personType, personId, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(attendance));
     }
@@ -90,6 +119,8 @@ public class AttendanceController {
     public ResponseEntity<ApiResponse<List<AttendanceDTO>>> getTodayAttendanceAll(
             @PathVariable("personType") com.school.common.enums.PersonType personType,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<AttendanceDTO>>> denied = denyUnlessRole(authHeader, "ADMIN", "TEACHER", "SUPER_ADMIN");
+        if (denied != null) return denied;
         List<AttendanceDTO> attendance = attendanceService.getTodayAttendanceAll(personType, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(attendance));
     }
@@ -103,6 +134,8 @@ public class AttendanceController {
             @RequestParam(value = "sectionId", required = false) String sectionId,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        ResponseEntity<ApiResponse<Map<String, Object>>> denied = denyUnlessRole(authHeader, "ADMIN", "TEACHER", "SUPER_ADMIN");
+        if (denied != null) return denied;
         List<AttendanceDTO> attendanceList = attendanceService.getAttendanceByDateAndType(date, entityType, resolveSchoolId(authHeader));
         long present = attendanceList.stream().filter(a -> a.getStatus() == com.school.common.enums.AttendanceStatus.PRESENT).count();
         long absent = attendanceList.stream().filter(a -> a.getStatus() == com.school.common.enums.AttendanceStatus.ABSENT).count();

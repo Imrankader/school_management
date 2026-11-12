@@ -65,7 +65,9 @@ public class PerimeterSecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                     .anyRequest().authenticated()
             )
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            // one Authorization header only: see SingleAuthorizationHeaderFilter
+            .addFilterBefore(new SingleAuthorizationHeaderFilter(), JwtAuthFilter.class);
 
         return http.build();
     }

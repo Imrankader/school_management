@@ -326,6 +326,8 @@ fails loudly instead of silently using another module's database.
 * Unknown routes and wrong HTTP methods now return their normal **404 / 405**; the old per-service catch-all handler
   turned some of them into a 500 (for example `GET /api/fees` returned 500, now 405).
 * No more 10 s gateway response timeout.
+* A request with more than one `Authorization` header is rejected with 400 (it used to defeat the parents' ownership checks).
+* Attendance: a PARENT may read only their own child's attendance, the school-wide attendance lists are staff-only, and marking attendance is ADMIN/TEACHER only (previously any logged-in role could read or write).
 * JVM sizing: one JVM needs more heap than each of the eight old ones, but far less in total.
 
 ## Rollback

@@ -93,15 +93,31 @@ check("admin of school 1 lists only school-1 students", st == 200 and ids and ma
 st, r = call("GET", "/api/students/81", T["admin"]); check("admin of school 1 cannot read a school-2 student", st in (403, 404) or not (r.get("data") or {}).get("name"), st)
 st, r = call("GET", "/api/fees/student/81", T["admin"]); check("admin of school 1 sees no fees of a school-2 student", st in (403, 404) or not r.get("data"), st)
 
-print("== 5. known pre-existing findings (informational)")
-st, r = call("GET", "/api/attendance/person/STUDENT/2", T["parent"])
-print(f"KNOWN F5 attendance of another child readable by a parent: {'YES' if st == 200 and (r.get('data') or []) else 'no'} (HTTP {st}, {len(r.get('data') or [])} rows)")
+print("== 5. F5 (attendance ownership) and F6 (duplicate Authorization header) - hard checks")
+today = time.strftime("%Y-%m-%d")
+for label, tok, m, p, body, want in [
+    ("parent reads OWN child's attendance", "parent", "GET", "/api/attendance/person/STUDENT/1", None, 200),
+    ("parent cannot read ANOTHER child's attendance", "parent", "GET", "/api/attendance/person/STUDENT/2", None, 403),
+    ("parent cannot read a teacher's attendance", "parent", "GET", "/api/attendance/person/TEACHER/4", None, 403),
+    ("parent reads OWN child's today attendance", "parent", "GET", "/api/attendance/today/STUDENT/1", None, 200),
+    ("parent cannot read another child's today attendance", "parent", "GET", "/api/attendance/today/STUDENT/2", None, 403),
+    ("parent cannot list the whole school's attendance for today", "parent", "GET", "/api/attendance/today/STUDENT", None, 403),
+    ("parent cannot read the attendance summary", "parent", "GET", f"/api/attendance/summary?date={today}&entityType=STUDENT", None, 403),
+    ("parent cannot MARK attendance", "parent", "POST", "/api/attendance", {"date": today, "status": "ABSENT", "personId": 2, "personType": "STUDENT"}, 403),
+    ("teacher can still list today's attendance", "teacher", "GET", "/api/attendance/today/STUDENT", None, 200),
+    ("admin can still read the attendance summary", "admin", "GET", f"/api/attendance/summary?date={today}&entityType=STUDENT", None, 200),
+    ("admin can still read one student's attendance", "admin", "GET", "/api/attendance/person/STUDENT/1", None, 200),
+]:
+    st, _ = call(m, p, T[tok], body); check(f"F5 {label} -> {want}", st == want, st)
 import http.client
 u = urllib.parse.urlparse(BASE); hc = http.client.HTTPConnection(u.hostname, u.port, timeout=60)
 hc.putrequest("GET", "/api/academic/marks/student/2"); hc.putheader("Authorization", f"Bearer {T['parent']}"); hc.putheader("Authorization", f"Bearer {T['parent']}"); hc.endheaders()
-resp = hc.getresponse(); body = json.loads(resp.read() or b"{}") if resp.status == 200 else {}
-print(f"KNOWN F6 two Authorization headers on marks/student/2 (parent of student 1): HTTP {resp.status}, {len((body or {}).get('data') or [])} rows returned")
-hc.close()
+resp = hc.getresponse(); resp.read(); hc.close()
+check("F6 two Authorization headers are rejected -> 400", resp.status == 400, resp.status)
+hc = http.client.HTTPConnection(u.hostname, u.port, timeout=60)
+hc.putrequest("GET", "/api/students/classes"); hc.putheader("Authorization", f"Bearer {T['admin']}"); hc.endheaders()
+resp = hc.getresponse(); resp.read(); hc.close()
+check("F6 a single Authorization header still works -> 200", resp.status == 200, resp.status)
 
 print("== 6. read-only capture (for old-vs-new diff)")
 def norm(raw):
