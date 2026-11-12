@@ -4,6 +4,8 @@ Branch `feature/modular-monolith`. Nothing in Neon was created, reset, deleted o
 clones of the dev databases. Neon facts come from Neon's own docs (read through the connector) and read-only
 project metadata.
 
+> **Decision recorded: Option S (schema-only + synthetic).** The synthetic seed, the account creation and an HTTP regression were built and proven locally; see `staging/RUNBOOK.md`. The sections below remain the reasoning.
+
 ## Decision summary
 
 | Question | Answer |

@@ -1,6 +1,6 @@
 # Staging (local PC + Neon staging branches)
 
-**Status: waiting for approval.** No Neon branch exists yet.
+**Status: Option S (schema-only + synthetic) chosen. Follow [`RUNBOOK.md`](RUNBOOK.md). No Neon branch exists yet - it waits for you to protect `production` and create the schema-only branch.** The masked-copy material below is Option M, kept as a tested alternative only.
 
 > **Read first: [`docs/modular-monolith-staging-security-review.md`](../docs/modular-monolith-staging-security-review.md).**
 > The security review changed this plan: (1) protect the `production` branch before anything is created (otherwise child
