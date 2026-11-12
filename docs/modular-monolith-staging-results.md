@@ -52,9 +52,29 @@ Recommendation: ship the three variables in the production image/env, so the dat
 
 Why it is safe: `ddl-auto: validate` means the monolith never changed the schema, and its startup runners are the same ones the old services ran.
 
+## Post-fix validation (commit `599f1ad`, image `school-monolith:599f1ad` = `68e29a2f4b0d`, on `staging-new` only)
+
+| Check | Result |
+|---|---|
+| Image built from the committed, clean tree (`.dockerignore` keeps `.env` out) | OK |
+| `guard.sh` before deploy | `GUARD OK` |
+| Healthy after deploy | 23 s (start 20.5 s) |
+| Real logins: admin, teacher, parent | 3/3 |
+| F5: parent reads own child 200; cannot read another student's attendance (403) / today (403) / school list (403); **cannot mark attendance (403, nothing written)** | pass |
+| F5: teacher and admin attendance access still works | pass |
+| F6: two `Authorization` headers -> 400; one header -> 200 | pass |
+| Targeted total | **14 / 14** (`staging/scripts/targeted_f5f6.py`); repeated after the rollback test: 14 / 14 |
+| Secrets in the container logs (DB password, JWT secret, 5 account passwords) | none |
+| Not repeated by design: 48-test regression, 79-endpoint comparison, capacity | covered earlier; the fix changed 0 of 79 endpoint statuses locally |
+
+### Rollback smoke test (old image on staging-new)
+
+Old image `school-railway:9cbfa58` on the database the monolith had just used: auth reachable after **35 s** (including stopping the monolith), `/actuator/health` UP,
+login 200 and `GET /api/students/classes` 200 (8 classes). Monolith restored in **20 s**, targeted checks 14/14 again.
+
 ## Open items
 
 * Frontend login by you (admin, teacher, parent) with `VITE_API_URL=http://localhost:7861 npm run dev -- --port 5174` (start the monolith first: `docker compose -f staging/docker-compose.staging.yml --profile new up -d`).
-* F5 / F6: **fixed** (see the security review). The staging image `school-monolith:staging` predates the fix: rebuild it before any further staging run.
+* F5 / F6: fixed and verified on staging (above).
 * Teardown: delete `staging-old`, `staging-new` (expire 2026-11-19) and `staging-base` (no expiry; must be deleted after its children), delete `staging/credentials.txt` and the `staging/.env.staging*` files and your Downloads `env (1).txt`.
 * Production cutover (Phase 4/5) remains a separate decision.
