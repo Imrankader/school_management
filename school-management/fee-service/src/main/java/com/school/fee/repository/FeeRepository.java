@@ -1,7 +1,11 @@
 package com.school.fee.repository;
 
 import com.school.fee.entity.Fee;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -35,4 +39,9 @@ public interface FeeRepository extends JpaRepository<Fee, Long> {
     List<Fee> findBySchoolId(Long schoolId);
 
     Optional<Fee> findByIdAndSchoolId(Long id, Long schoolId);
+
+    /** Same lookup, but takes a row lock so two requests for the same bill are processed one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from Fee f where f.id = :id and f.schoolId = :schoolId")
+    Optional<Fee> findByIdAndSchoolIdForUpdate(@Param("id") Long id, @Param("schoolId") Long schoolId);
 }

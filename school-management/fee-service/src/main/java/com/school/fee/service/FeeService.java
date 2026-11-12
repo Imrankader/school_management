@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -29,6 +30,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class FeeService {
+
+    /** How long an identical payment counts as an accidental repeat. */
+    static final long REPEAT_PAYMENT_WINDOW_SECONDS = 120;
 
     private final FeeRepository feeRepository;
     private final PaymentRepository paymentRepository;
@@ -471,8 +475,12 @@ public class FeeService {
      */
     @Transactional(transactionManager = "feeTransactionManager")
     public Payment recordPayment(Long feeId, Payment payment, Long schoolId) {
-        Fee fee = feeRepository.findByIdAndSchoolId(feeId, schoolId)
+        // Row lock: concurrent requests for the same bill (double click, retry, two tabs) are handled one at a time,
+        // so the repeat check below always sees the payment the first request just saved.
+        Fee fee = feeRepository.findByIdAndSchoolIdForUpdate(feeId, schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("Fee", "id", feeId));
+
+        rejectIfRepeatedMomentsAgo(feeId, payment);
 
         payment.setFeeId(feeId);
         payment.setStudentId(fee.getStudentId());
@@ -491,6 +499,26 @@ public class FeeService {
 
         log.info("Recorded payment of {} for fee {} (student {})", payment.getAmountPaid(), feeId, fee.getStudentId());
         return saved;
+    }
+
+    /**
+     * An identical payment (same bill, amount, date and method) saved within the last {@link #REPEAT_PAYMENT_WINDOW_SECONDS}
+     * seconds is almost certainly the same entry sent twice (slow connection, repeated click), so it is refused instead of
+     * being recorded again. A genuinely separate identical payment can be recorded after the window.
+     */
+    private void rejectIfRepeatedMomentsAgo(Long feeId, Payment payment) {
+        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(REPEAT_PAYMENT_WINDOW_SECONDS);
+        for (Payment earlier : paymentRepository.findByFeeIdAndCreatedAtAfter(feeId, cutoff)) {
+            boolean sameAmount = earlier.getAmountPaid() != null && payment.getAmountPaid() != null
+                    && earlier.getAmountPaid().compareTo(payment.getAmountPaid()) == 0;
+            boolean sameDate = Objects.equals(earlier.getPaymentDate(), payment.getPaymentDate());
+            boolean sameMethod = Objects.equals(earlier.getPaymentMethod(), payment.getPaymentMethod());
+            if (sameAmount && sameDate && sameMethod) {
+                log.warn("Refused a repeated payment of {} for fee {} (identical one saved moments ago)", payment.getAmountPaid(), feeId);
+                throw new BadRequestException("This payment was already recorded a moment ago (same amount, date and method). "
+                        + "Refresh the page to see it. If you really need another identical payment, wait a minute and try again.");
+            }
+        }
     }
 
     public List<Payment> getPaymentsByFee(Long feeId, Long schoolId) {

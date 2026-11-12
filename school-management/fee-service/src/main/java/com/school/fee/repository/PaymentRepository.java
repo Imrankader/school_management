@@ -7,11 +7,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByFeeIdOrderByPaymentDateDesc(Long feeId);
+
+    /** Payments of one bill saved after the given moment (used to spot an accidental repeat). */
+    List<Payment> findByFeeIdAndCreatedAtAfter(Long feeId, LocalDateTime cutoff);
     List<Payment> findByStudentIdOrderByPaymentDateDesc(Long studentId);
 
     List<Payment> findByStudentIdAndSchoolIdOrderByPaymentDateDesc(Long studentId, Long schoolId);
