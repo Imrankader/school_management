@@ -96,6 +96,7 @@ public class StudentController {
             @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "className", required = false) String className,
             @RequestParam(value = "status", required = false, defaultValue = "All") String status,
+            @RequestParam(value = "section", required = false) String section,
             @RequestParam(value = "page", defaultValue = "1") int page, // UI is 1-based, Spring Data is 0-based
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize,
             @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
@@ -108,7 +109,7 @@ public class StudentController {
             return ResponseEntity.badRequest().body(ApiResponse.error("schoolId could not be resolved."));
         }
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page - 1, pageSize, org.springframework.data.domain.Sort.by("name").ascending());
-        org.springframework.data.domain.Page<StudentDTO> studentPage = studentService.searchStudents(search, className, status, pageable, schoolId);
+        org.springframework.data.domain.Page<StudentDTO> studentPage = studentService.searchStudents(search, className, status, section, pageable, schoolId);
 
         java.util.Map<String, Object> responseData = new java.util.HashMap<>();
         responseData.put("data", studentPage.getContent());

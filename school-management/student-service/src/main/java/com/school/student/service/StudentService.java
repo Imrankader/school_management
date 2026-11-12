@@ -32,6 +32,14 @@ public class StudentService {
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public Page<StudentDTO> searchStudents(String search, String className, String status, Pageable pageable, Long schoolId) {
+        return searchStudents(search, className, status, null, pageable, schoolId);
+    }
+
+    /**
+     * Same as above, optionally narrowed to one section (case-insensitive, ignoring surrounding spaces). The status and
+     * section filters are applied here, before paging, so every page and the total reflect the filter.
+     */
+    public Page<StudentDTO> searchStudents(String search, String className, String status, String section, Pageable pageable, Long schoolId) {
         Specification<Student> spec = Specification.where(null);
         spec = spec.and((root, query, cb) -> cb.equal(root.get("schoolId"), schoolId));
         if (search != null && !search.isBlank()) {
@@ -53,6 +61,10 @@ public class StudentService {
             spec = spec.and((root, query, cb) -> cb.isTrue(root.get("isActive")));
         } else if ("inactive".equalsIgnoreCase(status)) {
             spec = spec.and((root, query, cb) -> cb.isFalse(root.get("isActive")));
+        }
+        if (section != null && !section.isBlank() && !"all".equalsIgnoreCase(section.trim())) {
+            String wantedSection = section.trim().toLowerCase();
+            spec = spec.and((root, query, cb) -> cb.equal(cb.lower(cb.trim(root.<String>get("section"))), wantedSection));
         }
 
         List<Student> allMatched = new ArrayList<>(studentRepository.findAll(spec));

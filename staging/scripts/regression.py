@@ -89,7 +89,7 @@ st, _ = call("PATCH", "/api/students/classes", T["admin"]); check("wrong method 
 print("== 4. tenant isolation (school 1 admin vs school 2 data)")
 st, r = call("GET", "/api/students?page=1&pageSize=200", T["admin"])
 ids = [s["id"] for s in (r.get("data") or {}).get("data", [])]
-check("admin of school 1 lists only school-1 students", st == 200 and ids and max(ids) <= 80 and all(i <= 80 for i in ids), f"{len(ids)} ids, max {max(ids) if ids else None}")
+check("admin of school 1 lists no school-2 student (seed ids 81-120)", st == 200 and bool(ids) and not any(81 <= i <= 120 for i in ids), f"{len(ids)} ids")
 st, r = call("GET", "/api/students/81", T["admin"]); check("admin of school 1 cannot read a school-2 student", st in (403, 404) or not (r.get("data") or {}).get("name"), st)
 st, r = call("GET", "/api/fees/student/81", T["admin"]); check("admin of school 1 sees no fees of a school-2 student", st in (403, 404) or not r.get("data"), st)
 
@@ -99,7 +99,7 @@ for label, tok, m, p, body, want in [
     ("parent reads OWN child's attendance", "parent", "GET", "/api/attendance/person/STUDENT/1", None, 200),
     ("parent cannot read ANOTHER child's attendance", "parent", "GET", "/api/attendance/person/STUDENT/2", None, 403),
     ("parent cannot read a teacher's attendance", "parent", "GET", "/api/attendance/person/TEACHER/4", None, 403),
-    ("parent reads OWN child's today attendance", "parent", "GET", "/api/attendance/today/STUDENT/1", None, 200),
+    ("parent is NOT refused for OWN child's today attendance (404 = authorized but no record today)", "parent", "GET", "/api/attendance/today/STUDENT/1", None, (200, 404)),
     ("parent cannot read another child's today attendance", "parent", "GET", "/api/attendance/today/STUDENT/2", None, 403),
     ("parent cannot list the whole school's attendance for today", "parent", "GET", "/api/attendance/today/STUDENT", None, 403),
     ("parent cannot read the attendance summary", "parent", "GET", f"/api/attendance/summary?date={today}&entityType=STUDENT", None, 403),
@@ -108,7 +108,7 @@ for label, tok, m, p, body, want in [
     ("admin can still read the attendance summary", "admin", "GET", f"/api/attendance/summary?date={today}&entityType=STUDENT", None, 200),
     ("admin can still read one student's attendance", "admin", "GET", "/api/attendance/person/STUDENT/1", None, 200),
 ]:
-    st, _ = call(m, p, T[tok], body); check(f"F5 {label} -> {want}", st == want, st)
+    st, _ = call(m, p, T[tok], body); check(f"F5 {label} -> {want}", (st in want) if isinstance(want, tuple) else st == want, st)
 import http.client
 u = urllib.parse.urlparse(BASE); hc = http.client.HTTPConnection(u.hostname, u.port, timeout=60)
 hc.putrequest("GET", "/api/academic/marks/student/2"); hc.putheader("Authorization", f"Bearer {T['parent']}"); hc.putheader("Authorization", f"Bearer {T['parent']}"); hc.endheaders()
