@@ -12,10 +12,11 @@ import java.sql.Connection;
 import java.sql.Statement;
 
 /**
- * Backfills schoolId = 1 (Default School) on every pre-existing row across this service's 7
- * tables with a null schoolId — safe because, before this release, academic-service had no
- * tenant concept at all. Also replaces academic_classes' old globally-unique "name" constraint
- * with a per-school composite one (two schools must each be able to have their own "Class 1").
+ * Backfills schoolId = 1 (Default School) on every pre-existing row across this service's 6
+ * tenant tables with a null schoolId (board_results excluded on purpose, see TABLES) — safe
+ * because, before this release, academic-service had no tenant concept at all. Also replaces
+ * academic_classes' old globally-unique "name" constraint with a per-school composite one (two
+ * schools must each be able to have their own "Class 1").
  * Idempotent: runs every boot, safe to repeat.
  */
 @Component
@@ -24,8 +25,10 @@ import java.sql.Statement;
 @Order(0)
 public class SchoolIdBackfillRunner implements CommandLineRunner {
 
+    // board_results is deliberately NOT here: a null school_id there means "shown to every school"
+    // (Super Admin's "All schools" choice), so it must survive restarts.
     private static final String[] TABLES = {
-            "academic_classes", "exams", "homework", "subjects", "marks", "board_results", "class_schedule"
+            "academic_classes", "exams", "homework", "subjects", "marks", "class_schedule"
     };
 
     @Qualifier("academicDataSource")

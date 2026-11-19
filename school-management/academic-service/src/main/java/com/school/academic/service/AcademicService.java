@@ -515,6 +515,27 @@ public class AcademicService {
                 ? boardResultRepository.findById(id)
                 : boardResultRepository.findByIdAndSchoolId(id, schoolId))
                 .orElseThrow(() -> new ResourceNotFoundException("BoardResult", "id", id));
+        applyBoardResultFields(existing, dto);
+        BoardResult saved = boardResultRepository.save(existing);
+        return toBoardResultDTO(saved);
+    }
+
+    /**
+     * Super Admin's edit: finds the row by id alone and also sets which school sees it —
+     * dto.schoolId, where null means every school. Every other role goes through
+     * {@link #updateBoardResult}, which never changes a result's school.
+     */
+    @Transactional(transactionManager = "academicTransactionManager")
+    public BoardResultDTO updateBoardResultAsSuperAdmin(Long id, BoardResultDTO dto) {
+        BoardResult existing = boardResultRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("BoardResult", "id", id));
+        applyBoardResultFields(existing, dto);
+        existing.setSchoolId(dto.getSchoolId());
+        BoardResult saved = boardResultRepository.save(existing);
+        return toBoardResultDTO(saved);
+    }
+
+    private void applyBoardResultFields(BoardResult existing, BoardResultDTO dto) {
         existing.setBoard(dto.getBoard());
         existing.setStandard(dto.getStandard());
         existing.setAcademicYear(dto.getAcademicYear());
@@ -526,8 +547,6 @@ public class AcademicService {
         existing.setPincode(dto.getPincode());
         existing.setSchoolPhone(dto.getSchoolPhone());
         existing.setPhoto(dto.getPhoto());
-        BoardResult saved = boardResultRepository.save(existing);
-        return toBoardResultDTO(saved);
     }
 
     public void deleteBoardResult(Long id, Long schoolId) {

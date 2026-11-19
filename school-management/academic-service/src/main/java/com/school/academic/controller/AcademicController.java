@@ -419,6 +419,10 @@ public class AcademicController {
             @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         verifyBoardResultRole(authHeader, false);
+        if (isSuperAdmin(authHeader)) {
+            // Super Admin decides which school sees the result: dto.schoolId, null = every school.
+            return ResponseEntity.ok(ApiResponse.success("Board result updated", academicService.updateBoardResultAsSuperAdmin(id, dto)));
+        }
         return ResponseEntity.ok(ApiResponse.success("Board result updated", academicService.updateBoardResult(id, dto, resolveSchoolId(authHeader, schoolIdParam))));
     }
 
@@ -464,6 +468,13 @@ public class AcademicController {
                         "Only Admin, Teachers, or Super Admin are authorized to access Board Results.");
             }
         }
+    }
+
+    private boolean isSuperAdmin(String authHeader) {
+        if (authHeader == null) return false;
+        String token = jwtDecoder.extractRaw(authHeader);
+        return token != null && jwtDecoder.isValidToken(token)
+                && "SUPER_ADMIN".equals(normalizeRole(jwtDecoder.getRole(token)));
     }
 
     private void verifyAdminRole(String authHeader) {
