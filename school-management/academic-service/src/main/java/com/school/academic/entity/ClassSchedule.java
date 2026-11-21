@@ -32,6 +32,9 @@ public class ClassSchedule {
 
     private String block; // "A" or "B"
 
+    /** Optional time slot the class runs in, e.g. "9 AM - 12 Noon" or "Morning Session". Column session_name. */
+    private String sessionName;
+
     @Column(nullable = false)
     private String subjectName;
 

@@ -43,6 +43,21 @@ final class ModuleJpa {
         return dataSource;
     }
 
+    /**
+     * The monolith validates the schema at start-up and never alters it, so a new OPTIONAL column the entities
+     * now map has to exist before validation. This adds one, once: nullable, no default, repeatable, so it is
+     * instant, safe on a live table, and harmless to the previous version (which simply ignores the column).
+     * A failure is logged, not thrown: start-up validation then names the real problem.
+     */
+    static void addColumnIfMissing(DataSource dataSource, String table, String column, String type) {
+        String sql = "ALTER TABLE IF EXISTS " + table + " ADD COLUMN IF NOT EXISTS " + column + " " + type;
+        try (java.sql.Connection conn = dataSource.getConnection(); java.sql.Statement stmt = conn.createStatement()) {
+            stmt.execute(sql);
+        } catch (java.sql.SQLException | RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(ModuleJpa.class).warn("Could not run '{}' (start-up validation will report it): {}", sql, e.getMessage());
+        }
+    }
+
     static LocalContainerEntityManagerFactoryBean entityManagerFactory(
             DataSource dataSource, String persistenceUnit, String entityPackage,
             JpaProperties jpa, HibernateProperties hibernate) {

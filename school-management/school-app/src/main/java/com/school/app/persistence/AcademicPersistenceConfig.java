@@ -23,7 +23,10 @@ public class AcademicPersistenceConfig {
 
     @Bean(name = "academicDataSource", destroyMethod = "close")
     public DataSource academicDataSource(Environment env) {
-        return ModuleJpa.dataSource(env, "academic");
+        DataSource dataSource = ModuleJpa.dataSource(env, "academic");
+        // Daily Schedule "Session": an optional column that must exist before Hibernate validates the schema.
+        ModuleJpa.addColumnIfMissing(dataSource, "class_schedule", "session_name", "VARCHAR(100)");
+        return dataSource;
     }
 
     @Bean(name = "academicEntityManagerFactory")

@@ -45,6 +45,7 @@ public class ClassScheduleService {
         existing.setSection(updated.getSection());
         existing.setScheduleDate(updated.getScheduleDate());
         existing.setBlock(updated.getBlock());
+        existing.setSessionName(updated.getSessionName());
         existing.setSubjectName(updated.getSubjectName());
         existing.setTeacherName(updated.getTeacherName());
         return scheduleRepository.save(existing);
