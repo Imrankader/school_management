@@ -15,4 +15,10 @@ public interface HomeworkRepository extends JpaRepository<Homework, Long> {
     List<Homework> findBySchoolId(Long schoolId);
     List<Homework> findByClassNameAndSchoolId(String className, Long schoolId);
     Optional<Homework> findByIdAndSchoolId(Long id, Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Homework x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

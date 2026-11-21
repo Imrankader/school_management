@@ -44,4 +44,10 @@ public interface FeeRepository extends JpaRepository<Fee, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from Fee f where f.id = :id and f.schoolId = :schoolId")
     Optional<Fee> findByIdAndSchoolIdForUpdate(@Param("id") Long id, @Param("schoolId") Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Fee x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

@@ -27,4 +27,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     // Inclusive date range, student- and school-scoped — backs the parent portal's Payment History filter.
     List<Payment> findByStudentIdAndSchoolIdAndPaymentDateBetweenOrderByPaymentDateDesc(
             Long studentId, Long schoolId, LocalDate fromDate, LocalDate toDate);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    java.util.List<Payment> findBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Payment x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

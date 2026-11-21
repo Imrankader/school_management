@@ -21,4 +21,8 @@ public interface BoardResultRepository extends JpaRepository<BoardResult, Long> 
     List<BoardResult> findByStudentIdAndSchoolIdOrderByCreatedAtDesc(Long studentId, Long schoolId);
 
     Optional<BoardResult> findByIdAndSchoolId(Long id, Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    long deleteBySchoolId(Long schoolId); // derived: also removes the subject rows kept in a separate table
 }

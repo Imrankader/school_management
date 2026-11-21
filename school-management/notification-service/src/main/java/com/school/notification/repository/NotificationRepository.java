@@ -21,4 +21,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     /** Same, scoped to one school — the actual query used once schoolId is known. */
     List<Notification> findBySchoolIdOrderByCreatedAtDesc(Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Notification x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

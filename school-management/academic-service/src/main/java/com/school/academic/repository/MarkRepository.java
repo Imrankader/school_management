@@ -86,5 +86,11 @@ public interface MarkRepository extends JpaRepository<Mark, Long> {
     @org.springframework.transaction.annotation.Transactional
     @Query("UPDATE Mark m SET m.examName = :newName WHERE m.examId = :examId")
     int updateExamNameForMarks(@Param("examId") Long examId, @Param("newName") String newName);
-}
 
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    java.util.List<Mark> findBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Mark x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
+}

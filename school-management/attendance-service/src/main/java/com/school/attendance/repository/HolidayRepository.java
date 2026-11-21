@@ -14,4 +14,10 @@ public interface HolidayRepository extends JpaRepository<Holiday, Long> {
     List<Holiday> findBySchoolIdOrderByDateAsc(Long schoolId);
 
     Optional<Holiday> findByIdAndSchoolId(Long id, Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Holiday x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

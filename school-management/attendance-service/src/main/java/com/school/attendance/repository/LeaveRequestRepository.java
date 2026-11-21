@@ -18,4 +18,10 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     List<LeaveRequest> findByStudentIdAndSchoolIdOrderByCreatedAtDesc(Long studentId, Long schoolId);
     List<LeaveRequest> findBySchoolIdOrderByCreatedAtDesc(Long schoolId);
     Optional<LeaveRequest> findByIdAndSchoolId(Long id, Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from LeaveRequest x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

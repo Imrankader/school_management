@@ -24,4 +24,11 @@ public interface ClassScheduleRepository extends JpaRepository<ClassSchedule, Lo
 
     @org.springframework.data.jpa.repository.Query("SELECT DISTINCT s.className FROM ClassSchedule s WHERE s.schoolId = :schoolId AND s.className IS NOT NULL")
     List<String> findDistinctClassNamesBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    java.util.List<ClassSchedule> findBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from ClassSchedule x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }

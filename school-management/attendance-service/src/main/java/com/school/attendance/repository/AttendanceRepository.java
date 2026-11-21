@@ -26,4 +26,11 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
     Optional<Attendance> findByPersonTypeAndPersonIdAndDateAndSchoolId(PersonType personType, Long personId, LocalDate date, Long schoolId);
 
     List<Attendance> findByPersonTypeAndDateAndSchoolId(PersonType personType, LocalDate date, Long schoolId);
+
+    // ---- "back up, then clear all data" (school-wide) ----
+    long countBySchoolId(Long schoolId);
+    java.util.List<Attendance> findBySchoolId(Long schoolId);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from Attendance x where x.schoolId = :schoolId")
+    int deleteAllBySchoolId(@org.springframework.data.repository.query.Param("schoolId") Long schoolId);
 }
