@@ -28,6 +28,7 @@ public class FeatureToggleService {
         teacher.put("HOMEWORK", "Homework");
         teacher.put("HOLIDAYS", "Holidays");
         teacher.put("LEAVE", "Leave");
+        teacher.put("BOARD_RESULTS", "Board Results");
         teacher.put("NOTIFICATIONS", "Announcements");
         MODULE_REGISTRY.put("TEACHER", teacher);
 
