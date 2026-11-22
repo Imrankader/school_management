@@ -28,6 +28,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByStudentIdAndSchoolIdAndPaymentDateBetweenOrderByPaymentDateDesc(
             Long studentId, Long schoolId, LocalDate fromDate, LocalDate toDate);
 
+    /**
+     * One payment, but only if it belongs to the school, locked for the rest of the transaction so two admins editing
+     * or deleting the same payment are handled one at a time.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from Payment p where p.id = :id and p.schoolId = :schoolId")
+    java.util.Optional<Payment> findByIdAndSchoolIdForUpdate(
+            @org.springframework.data.repository.query.Param("id") Long id,
+            @org.springframework.data.repository.query.Param("schoolId") Long schoolId);
+
     // ---- "back up, then clear all data" (school-wide) ----
     long countBySchoolId(Long schoolId);
     java.util.List<Payment> findBySchoolId(Long schoolId);

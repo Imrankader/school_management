@@ -502,6 +502,78 @@ public class FeeService {
     }
 
     /**
+     * Admin corrects a recorded payment (amount, date, method, note). The bill's paid amount moves by the difference, so
+     * anything paid on the bill another way (an uploaded paid amount, other payments) is kept; the result may not exceed
+     * the bill total. Only the school's own payments can be changed. The payment, then its bill, are row-locked.
+     */
+    @Transactional(transactionManager = "feeTransactionManager")
+    public Payment updatePayment(Long paymentId, Payment changes, Long schoolId) {
+        requireSchoolId(schoolId);
+        BigDecimal newAmount = changes.getAmountPaid();
+        if (newAmount == null || newAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Payment amount must be greater than zero.");
+        }
+        if (changes.getPaymentDate() == null) {
+            throw new BadRequestException("Payment date is required.");
+        }
+
+        Payment payment = paymentRepository.findByIdAndSchoolIdForUpdate(paymentId, schoolId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentId));
+        Fee fee = feeRepository.findByIdAndSchoolIdForUpdate(payment.getFeeId(), schoolId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fee", "id", payment.getFeeId()));
+
+        BigDecimal oldAmount = payment.getAmountPaid();
+        BigDecimal newPaid = fee.getPaidAmount().subtract(oldAmount).add(newAmount);
+        if (newPaid.compareTo(BigDecimal.ZERO) < 0) newPaid = BigDecimal.ZERO;
+        if (newPaid.compareTo(fee.getTotalAmount()) > 0) {
+            throw new BadRequestException("This amount would make the paid amount (" + newPaid.stripTrailingZeros().toPlainString()
+                    + ") more than the bill total (" + fee.getTotalAmount().stripTrailingZeros().toPlainString()
+                    + "). Enter a smaller amount.");
+        }
+
+        payment.setAmountPaid(newAmount);
+        payment.setPaymentDate(changes.getPaymentDate());
+        if (changes.getPaymentMethod() != null && !changes.getPaymentMethod().isBlank()) {
+            payment.setPaymentMethod(changes.getPaymentMethod().trim());
+        }
+        payment.setNote(changes.getNote() == null || changes.getNote().isBlank() ? null : changes.getNote().trim());
+        Payment saved = paymentRepository.save(payment);
+
+        applyPaidToFee(fee, newPaid);
+        log.warn("Payment {} on fee {} (student {}) edited: amount {} -> {}, bill paid now {}",
+                paymentId, fee.getId(), fee.getStudentId(), oldAmount, newAmount, newPaid);
+        return saved;
+    }
+
+    /**
+     * Admin removes a recorded payment: the amount goes back onto the bill (paid down, pending up, status recalculated,
+     * never below zero paid). Only the school's own payments can be removed.
+     */
+    @Transactional(transactionManager = "feeTransactionManager")
+    public void deletePayment(Long paymentId, Long schoolId) {
+        requireSchoolId(schoolId);
+        Payment payment = paymentRepository.findByIdAndSchoolIdForUpdate(paymentId, schoolId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentId));
+        Fee fee = feeRepository.findByIdAndSchoolIdForUpdate(payment.getFeeId(), schoolId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fee", "id", payment.getFeeId()));
+
+        BigDecimal newPaid = fee.getPaidAmount().subtract(payment.getAmountPaid());
+        if (newPaid.compareTo(BigDecimal.ZERO) < 0) newPaid = BigDecimal.ZERO;
+
+        paymentRepository.delete(payment);
+        applyPaidToFee(fee, newPaid);
+        log.warn("Payment {} of {} on fee {} (student {}) deleted, bill paid now {}",
+                paymentId, payment.getAmountPaid(), fee.getId(), fee.getStudentId(), newPaid);
+    }
+
+    private void applyPaidToFee(Fee fee, BigDecimal paid) {
+        fee.setPaidAmount(paid);
+        fee.setPendingAmount(fee.getTotalAmount().subtract(paid));
+        fee.setStatus(determineStatus(fee.getTotalAmount(), paid));
+        feeRepository.save(fee);
+    }
+
+    /**
      * An identical payment (same bill, amount, date and method) saved within the last {@link #REPEAT_PAYMENT_WINDOW_SECONDS}
      * seconds is almost certainly the same entry sent twice (slow connection, repeated click), so it is refused instead of
      * being recorded again. A genuinely separate identical payment can be recorded after the window.

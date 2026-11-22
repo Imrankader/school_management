@@ -198,6 +198,29 @@ public class FeeController {
                 .body(ApiResponse.success("Payment recorded", recorded));
     }
 
+    /** PUT /api/fees/payments/{paymentId} — Correct a recorded payment (amount, date, method, note). ADMIN only. */
+    @PutMapping("/payments/{paymentId}")
+    public ResponseEntity<ApiResponse<Payment>> updatePayment(
+            @PathVariable("paymentId") Long paymentId,
+            @RequestBody Payment changes,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<Payment>> denied = denyUnlessRole(authHeader, "ADMIN");
+        if (denied != null) return denied;
+        Payment updated = feeService.updatePayment(paymentId, changes, resolveSchoolId(authHeader));
+        return ResponseEntity.ok(ApiResponse.success("Payment updated", updated));
+    }
+
+    /** DELETE /api/fees/payments/{paymentId} — Remove a recorded payment; the amount goes back onto the bill. ADMIN only. */
+    @DeleteMapping("/payments/{paymentId}")
+    public ResponseEntity<ApiResponse<Void>> deletePayment(
+            @PathVariable("paymentId") Long paymentId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "ADMIN");
+        if (denied != null) return denied;
+        feeService.deletePayment(paymentId, resolveSchoolId(authHeader));
+        return ResponseEntity.ok(ApiResponse.success("Payment deleted", null));
+    }
+
     /** GET /api/fees/{feeId}/payments — Get payment history for a fee */
     @GetMapping("/{feeId}/payments")
     public ResponseEntity<ApiResponse<List<Payment>>> getPaymentsByFee(
