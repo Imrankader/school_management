@@ -22,8 +22,10 @@ import java.sql.Statement;
 @Order(0)
 public class SchoolIdBackfillRunner implements CommandLineRunner {
 
+    // leave_reasons is NOT here: a reason with no school is a shared one every school sees
+    // (findActiveBySchoolIdIncludingGlobal), so filling school_id = 1 would hide it from every other school.
     private static final String[] TABLES = {
-            "holidays", "attendance", "leave_reasons", "leave_requests", "teacher_leave_requests"
+            "holidays", "attendance", "leave_requests", "teacher_leave_requests"
     };
 
     @Qualifier("attendanceDataSource")
