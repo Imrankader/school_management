@@ -52,7 +52,9 @@ public class AcademicSeedStateRunner implements CommandLineRunner {
                         + "WHERE s.school_id = keep.school_id AND lower(s.name) = lower(keep.name) AND s.id > keep.id "
                         + "AND s.code IS NOT DISTINCT FROM keep.code "
                         + "AND s.class_id IS NOT DISTINCT FROM keep.class_id "
-                        + "AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.subject_id = s.id)");
+                        + "AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.subject_id = s.id) "
+                        // never drop a subject a section is set up with (Section Subjects)
+                        + "AND NOT EXISTS (SELECT 1 FROM section_subjects ss WHERE ss.subject_id = s.id)");
     }
 
     private void execute(String what, String sql) {

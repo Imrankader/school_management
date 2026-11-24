@@ -4,6 +4,7 @@ import com.school.academic.dto.BoardResultDTO;
 import com.school.academic.dto.BulkUploadResult;
 import com.school.academic.dto.MarkBatchRequest;
 import com.school.academic.dto.MarkDTO;
+import com.school.academic.dto.SectionSubjectsDTO;
 import com.school.academic.entity.AcademicClass;
 import com.school.academic.entity.Exam;
 import com.school.academic.entity.Homework;
@@ -11,6 +12,7 @@ import com.school.academic.entity.Subject;
 import com.school.academic.security.JwtDecoder;
 import com.school.academic.service.AcademicService;
 import com.school.academic.service.MarkBulkUploadService;
+import com.school.academic.service.SectionSubjectService;
 import com.school.common.dto.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +37,7 @@ public class AcademicController {
 
     private final AcademicService academicService;
     private final MarkBulkUploadService markBulkUploadService;
+    private final SectionSubjectService sectionSubjectService;
     private final JwtDecoder jwtDecoder;
 
     // ---- Classes ----
@@ -125,8 +128,29 @@ public class AcademicController {
             @PathVariable("id") Long id,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         verifyAdminRole(authHeader);
-        academicService.deleteSubject(id, resolveSchoolId(authHeader));
+        Long schoolId = resolveSchoolId(authHeader);
+        academicService.deleteSubject(id, schoolId);
+        sectionSubjectService.removeSubject(schoolId, id);
         return ResponseEntity.ok(ApiResponse.success("Subject deleted", null));
+    }
+
+    // ---- Section Subjects (which subjects each class + section studies) ----
+
+    @GetMapping("/section-subjects")
+    public ResponseEntity<ApiResponse<List<SectionSubjectsDTO>>> getSectionSubjects(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        verifyStaffRole(authHeader);
+        return ResponseEntity.ok(ApiResponse.success(sectionSubjectService.getAll(resolveSchoolId(authHeader))));
+    }
+
+    @PutMapping("/section-subjects")
+    public ResponseEntity<ApiResponse<SectionSubjectsDTO>> setSectionSubjects(
+            @RequestBody SectionSubjectsDTO request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        verifyAdminRole(authHeader);
+        SectionSubjectsDTO saved = sectionSubjectService.setSubjectIds(resolveSchoolId(authHeader),
+                request.getClassName(), request.getSection(), request.getSubjectIds());
+        return ResponseEntity.ok(ApiResponse.success("Section subjects saved", saved));
     }
 
     // ---- Exams ----
@@ -294,11 +318,12 @@ public class AcademicController {
     @GetMapping("/marks/bulk-template")
     public ResponseEntity<byte[]> downloadTemplate(
             @RequestParam(value = "className", required = false) String className,
+            @RequestParam(value = "section", required = false) String section,
             @RequestParam(value = "subjectIds", required = false) List<Long> subjectIds,
             @RequestParam(value = "examName", required = false) String examName,
             @RequestHeader(value = "Authorization", required = false) String authHeader) throws java.io.IOException {
         verifyStaffRole(authHeader);
-        byte[] bytes = markBulkUploadService.generateTemplate(className, subjectIds, examName, resolveSchoolId(authHeader));
+        byte[] bytes = markBulkUploadService.generateTemplate(className, section, subjectIds, examName, resolveSchoolId(authHeader));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"marks_template.xlsx\"")
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))

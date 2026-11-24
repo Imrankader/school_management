@@ -58,6 +58,19 @@ final class ModuleJpa {
         }
     }
 
+    /**
+     * Same idea for a NEW table: runs one idempotent "CREATE ... IF NOT EXISTS" statement before validation.
+     * A new table is invisible to the previous version, so rolling back stays safe.
+     * A failure is logged, not thrown: start-up validation then names the real problem.
+     */
+    static void runIdempotentDdl(DataSource dataSource, String sql) {
+        try (java.sql.Connection conn = dataSource.getConnection(); java.sql.Statement stmt = conn.createStatement()) {
+            stmt.execute(sql);
+        } catch (java.sql.SQLException | RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(ModuleJpa.class).warn("Could not run '{}' (start-up validation will report it): {}", sql, e.getMessage());
+        }
+    }
+
     static LocalContainerEntityManagerFactoryBean entityManagerFactory(
             DataSource dataSource, String persistenceUnit, String entityPackage,
             JpaProperties jpa, HibernateProperties hibernate) {

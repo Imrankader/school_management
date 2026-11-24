@@ -26,6 +26,12 @@ public class AcademicPersistenceConfig {
         DataSource dataSource = ModuleJpa.dataSource(env, "academic");
         // Daily Schedule "Session": an optional column that must exist before Hibernate validates the schema.
         ModuleJpa.addColumnIfMissing(dataSource, "class_schedule", "session_name", "VARCHAR(100)");
+        // Marks "Section Subjects": which subjects each class + section studies (pre-selects the mark sheet columns).
+        ModuleJpa.runIdempotentDdl(dataSource, "CREATE TABLE IF NOT EXISTS section_subjects ("
+                + "id BIGSERIAL PRIMARY KEY, school_id BIGINT NOT NULL, class_name VARCHAR(50) NOT NULL, "
+                + "section VARCHAR(50) NOT NULL, subject_id BIGINT NOT NULL)");
+        ModuleJpa.runIdempotentDdl(dataSource, "CREATE UNIQUE INDEX IF NOT EXISTS ux_section_subjects "
+                + "ON section_subjects (school_id, class_name, section, subject_id)");
         return dataSource;
     }
 
