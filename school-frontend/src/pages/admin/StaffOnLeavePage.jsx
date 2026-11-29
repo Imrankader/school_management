@@ -3,7 +3,11 @@ import { leaveService } from '../../services/leaveService';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { Users, Search, RefreshCw, FileText, X } from 'lucide-react';
 
-const today = () => new Date().toISOString().split('T')[0];
+// Local date: toISOString() is UTC and would still say "yesterday" until 5:30 AM IST, when the school day starts.
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export const StaffOnLeavePage = () => {
   const [allRecords, setAllRecords] = useState([]);

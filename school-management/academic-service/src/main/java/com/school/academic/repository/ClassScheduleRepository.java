@@ -20,6 +20,10 @@ public interface ClassScheduleRepository extends JpaRepository<ClassSchedule, Lo
     List<ClassSchedule> findByClassNameAndSectionAndScheduleDateAndSchoolIdOrderByBlockAsc(String className, String section, LocalDate scheduleDate, Long schoolId);
     List<ClassSchedule> findByClassNameAndScheduleDateAndSchoolIdOrderByBlockAsc(String className, LocalDate scheduleDate, Long schoolId);
 
+    // every class of the school (Teacher portal "All Classes" view)
+    List<ClassSchedule> findByScheduleDateAndSchoolIdOrderByClassNameAscBlockAsc(LocalDate scheduleDate, Long schoolId);
+    List<ClassSchedule> findBySchoolIdOrderByScheduleDateDescClassNameAscBlockAsc(Long schoolId);
+
     Optional<ClassSchedule> findByIdAndSchoolId(Long id, Long schoolId);
 
     @org.springframework.data.jpa.repository.Query("SELECT DISTINCT s.className FROM ClassSchedule s WHERE s.schoolId = :schoolId AND s.className IS NOT NULL")

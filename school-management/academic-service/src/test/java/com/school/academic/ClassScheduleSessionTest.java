@@ -45,6 +45,20 @@ public class ClassScheduleSessionTest {
     }
 
     @Test
+    void listingWithoutAClassReturnsEveryClassOfTheSchool() {
+        setUp();
+        LocalDate day = LocalDate.of(2026, 11, 21);
+        ClassSchedule one = entry("Morning Session");
+        Mockito.when(repo.findByScheduleDateAndSchoolIdOrderByClassNameAscBlockAsc(day, 3L))
+                .thenReturn(java.util.List.of(one));
+        Mockito.when(repo.findBySchoolIdOrderByScheduleDateDescClassNameAscBlockAsc(3L))
+                .thenReturn(java.util.List.of(one, one));
+
+        assertEquals(1, service.getForClass(null, null, day, 3L).size());
+        assertEquals(2, service.getForClass("  ", null, null, 3L).size());
+    }
+
+    @Test
     void updateCopiesTheSessionIncludingClearingIt() {
         setUp();
         ClassSchedule existing = entry("Morning Session");

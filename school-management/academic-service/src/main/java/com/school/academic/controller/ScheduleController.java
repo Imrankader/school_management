@@ -27,7 +27,7 @@ public class ScheduleController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<ClassSchedule>>> getForClass(
-            @RequestParam("className") String className,
+            @RequestParam(value = "className", required = false) String className,
             @RequestParam(value = "section", required = false) String section,
             @RequestParam(value = "date", required = false) String date,
             @RequestParam(value = "schoolId", required = false) Long schoolIdParam,

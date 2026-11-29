@@ -29,6 +29,12 @@ import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder
 import { SESSION_OPTIONS } from '../../utils/sessionOptions';
 import { scheduleService } from '../../services/scheduleService';
 
+// The school day starts at 5 AM IST, and toISOString() is UTC, so it would still say "yesterday" until 5:30 AM.
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const TeacherDashboard = () => {
   // Tabs: 'homework' | 'leave' | 'holidays' | 'board_results' | 'notifications'
   const [activeTab, setActiveTab] = useState('homework');
@@ -85,8 +91,9 @@ export const TeacherDashboard = () => {
   // Daily Schedule State
   const [schedule, setSchedule] = useState([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
-  const [scheduleDate, setScheduleDate] = useState('');
+  const [scheduleDate, setScheduleDate] = useState(localToday());
   const [scheduleClass, setScheduleClass] = useState('');
+  const [onlyMine, setOnlyMine] = useState(false);
   const [scheduleClasses, setScheduleClasses] = useState([]);
 
   const { addToast } = useToast();
@@ -274,6 +281,9 @@ export const TeacherDashboard = () => {
       if (scheduleClasses.length === 0) loadScheduleClasses();
     }
   }, [activeTab, scheduleDate, scheduleClass]);
+
+  const isMySession = (s) => !!user?.name && (s.teacherName || '').trim().toLowerCase() === user.name.trim().toLowerCase();
+  const visibleSchedule = onlyMine ? schedule.filter(isMySession) : schedule;
 
   return (
     <div>
@@ -613,9 +623,12 @@ export const TeacherDashboard = () => {
                 value={scheduleDate}
                 onChange={(e) => setScheduleDate(e.target.value)}
               />
-              {(scheduleDate || scheduleClass) && (
-                <button className="btn btn-secondary btn-sm" onClick={() => { setScheduleDate(''); setScheduleClass(''); }}>
-                  Clear
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Only my sessions
+              </label>
+              {(scheduleDate !== localToday() || scheduleClass || onlyMine) && (
+                <button className="btn btn-secondary btn-sm" onClick={() => { setScheduleDate(localToday()); setScheduleClass(''); setOnlyMine(false); }}>
+                  Reset
                 </button>
               )}
               <button className="btn btn-secondary btn-sm" onClick={loadSchedule} disabled={scheduleLoading}>
@@ -638,15 +651,17 @@ export const TeacherDashboard = () => {
               <tbody>
                 {scheduleLoading ? (
                   <tr><td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>Loading schedule...</td></tr>
-                ) : schedule.length === 0 ? (
-                  <tr><td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>No schedule entries found.</td></tr>
+                ) : visibleSchedule.length === 0 ? (
+                  <tr><td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
+                    {onlyMine ? 'No sessions assigned to you for this selection.' : 'No schedule entries found.'}
+                  </td></tr>
                 ) : (
-                  schedule.map((s) => (
-                    <tr key={s.id} style={s.teacherName === user?.name ? { background: 'color-mix(in srgb, var(--primary) 8%, transparent)' } : {}}>
+                  visibleSchedule.map((s) => (
+                    <tr key={s.id} style={isMySession(s) ? { background: 'var(--primary-light)' } : {}}>
                       <td><strong>{s.scheduleDate}</strong></td>
                       <td><span className="badge badge-primary">{s.className}{s.section ? ` (${s.section})` : ''}</span></td>
                       <td>{s.subjectName || '—'}</td>
-                      <td style={s.teacherName === user?.name ? { fontWeight: 600, color: 'var(--primary)' } : {}}>{s.teacherName || '—'}</td>
+                      <td style={isMySession(s) ? { fontWeight: 600, color: 'var(--primary)' } : {}}>{s.teacherName || '—'}</td>
                       <td>{s.sessionName || '—'}</td>
                       <td>{s.block || '—'}</td>
                     </tr>

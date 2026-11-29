@@ -17,6 +17,11 @@ public class ClassScheduleService {
     private final NotificationServiceClient notificationServiceClient;
 
     public List<ClassSchedule> getForClass(String className, String section, LocalDate date, Long schoolId) {
+        if (className == null || className.isBlank()) {
+            return date != null
+                    ? scheduleRepository.findByScheduleDateAndSchoolIdOrderByClassNameAscBlockAsc(date, schoolId)
+                    : scheduleRepository.findBySchoolIdOrderByScheduleDateDescClassNameAscBlockAsc(schoolId);
+        }
         boolean hasSection = section != null && !section.isBlank();
         if (date != null) {
             return hasSection
