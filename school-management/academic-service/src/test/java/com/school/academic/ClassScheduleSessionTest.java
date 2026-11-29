@@ -3,6 +3,7 @@ package com.school.academic;
 import com.school.academic.entity.ClassSchedule;
 import com.school.academic.repository.ClassScheduleRepository;
 import com.school.academic.service.ClassScheduleService;
+import com.school.academic.service.NotificationServiceClient;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -31,7 +32,7 @@ public class ClassScheduleSessionTest {
     private void setUp() {
         repo = Mockito.mock(ClassScheduleRepository.class);
         Mockito.when(repo.save(Mockito.any(ClassSchedule.class))).thenAnswer(inv -> inv.getArgument(0));
-        service = new ClassScheduleService(repo);
+        service = new ClassScheduleService(repo, Mockito.mock(NotificationServiceClient.class));
     }
 
     @Test

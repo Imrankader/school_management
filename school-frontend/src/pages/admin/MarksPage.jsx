@@ -1571,7 +1571,7 @@ export const MarksPage = () => {
                           padding: '0.4rem 0.75rem',
                           border: `1px solid ${checked ? 'var(--primary)' : 'var(--border-color)'}`,
                           borderRadius: 'var(--radius-md)',
-                          background: checked ? 'rgba(79, 70, 229, 0.05)' : 'transparent',
+                          background: checked ? 'rgba(var(--primary-rgb), 0.05)' : 'transparent',
                           cursor: 'pointer',
                           fontSize: '0.85rem',
                           fontWeight: 600,
@@ -1917,7 +1917,7 @@ export const MarksPage = () => {
                             display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.4rem 0.75rem',
                             border: `1px solid ${checked ? 'var(--primary)' : 'var(--border-color)'}`,
                             borderRadius: 'var(--radius-md)',
-                            background: checked ? 'rgba(79, 70, 229, 0.05)' : 'transparent',
+                            background: checked ? 'rgba(var(--primary-rgb), 0.05)' : 'transparent',
                             cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600,
                           }}
                         >

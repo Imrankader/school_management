@@ -20,9 +20,53 @@ import {
   Building2,
   CalendarClock,
   Briefcase,
+  Palette,
   ChevronDown,
   X
 } from 'lucide-react';
+
+// Expandable sub-nav for a single sidebar item (e.g. Students → All Students, On Leave).
+// The parent link itself is not clickable when expanded — clicking the row toggles it.
+const NavSubGroup = ({ to, icon: Icon, label, storageKey, active, children }) => {
+  const [open, setOpen] = useState(() => {
+    try {
+      const stored = localStorage.getItem(`sidebar.sub.${storageKey}`);
+      return stored === null ? false : stored === 'open';
+    } catch {
+      return false;
+    }
+  });
+
+  const isOpen = open || active;
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      localStorage.setItem(`sidebar.sub.${storageKey}`, next ? 'open' : 'closed');
+    } catch {}
+  };
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={toggle}
+        className={`nav-link${active ? ' active' : ''}`}
+        style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.6rem', textAlign: 'left' }}
+      >
+        <Icon size={18} style={{ flexShrink: 0 }} />
+        <span style={{ flex: 1 }}>{label}</span>
+        <ChevronDown size={13} style={{ transform: isOpen ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.15s', flexShrink: 0 }} />
+      </button>
+      {isOpen && (
+        <div style={{ marginLeft: '1rem', borderLeft: '1px solid rgba(255,255,255,0.08)', paddingLeft: '0.5rem' }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // Collapses a group of nav links under a toggleable header, so the Admin sidebar doesn't stay
 // one long flat list as modules get added. Open/closed state is a per-viewer convenience
@@ -181,9 +225,14 @@ export const Sidebar = ({ isOpen, onClose }) => {
             {(isModuleEnabled('STUDENTS') || isModuleEnabled('MARKS') || isModuleEnabled('DAILY_SCHEDULE') || isModuleEnabled('BOARD_RESULTS')) && (
               <NavGroup title="Academics" storageKey="academics" active={pathStartsWith('/admin/students', '/admin/marks', '/admin/daily-schedule', '/admin/board-results')}>
                 {isModuleEnabled('STUDENTS') && (
-                  <NavLink to="/admin/students" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                    <Users size={18} /><span>Students</span>
-                  </NavLink>
+                  <NavSubGroup icon={Users} label="Students" storageKey="students" active={pathStartsWith('/admin/students')}>
+                    <NavLink to="/admin/students" end onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} style={{ fontSize: '0.875rem' }}>
+                      <Users size={15} /><span>All Students</span>
+                    </NavLink>
+                    <NavLink to="/admin/students/on-leave" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} style={{ fontSize: '0.875rem' }}>
+                      <FileText size={15} /><span>On Leave</span>
+                    </NavLink>
+                  </NavSubGroup>
                 )}
                 {isModuleEnabled('MARKS') && (
                   <NavLink to="/admin/marks" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
@@ -229,9 +278,14 @@ export const Sidebar = ({ isOpen, onClose }) => {
             {(isModuleEnabled('STAFF') || isModuleEnabled('VACANCIES') || isModuleEnabled('MODULE_ACCESS')) && (
               <NavGroup title="Staff" storageKey="staff" active={pathStartsWith('/admin/staff', '/admin/vacancies', '/admin/module-access')}>
                 {isModuleEnabled('STAFF') && (
-                  <NavLink to="/admin/staff" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                    <KeyRound size={18} /><span>Staff Accounts</span>
-                  </NavLink>
+                  <NavSubGroup icon={KeyRound} label="Staff Accounts" storageKey="staff-accounts" active={pathStartsWith('/admin/staff')}>
+                    <NavLink to="/admin/staff" end onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} style={{ fontSize: '0.875rem' }}>
+                      <KeyRound size={15} /><span>All Staff</span>
+                    </NavLink>
+                    <NavLink to="/admin/staff/on-leave" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} style={{ fontSize: '0.875rem' }}>
+                      <FileText size={15} /><span>On Leave</span>
+                    </NavLink>
+                  </NavSubGroup>
                 )}
                 {isModuleEnabled('VACANCIES') && (
                   <NavLink to="/admin/vacancies" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
@@ -265,6 +319,12 @@ export const Sidebar = ({ isOpen, onClose }) => {
                 )}
               </NavGroup>
             )}
+
+            <NavGroup title="Settings" storageKey="settings" active={pathStartsWith('/admin/appearance')}>
+              <NavLink to="/admin/appearance" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <Palette size={18} /><span>Appearance</span>
+              </NavLink>
+            </NavGroup>
           </>
         )}
 

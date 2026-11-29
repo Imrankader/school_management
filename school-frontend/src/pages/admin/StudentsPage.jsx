@@ -817,8 +817,8 @@ export const StudentsPage = () => {
               {isMasterSearchActive && (
                 <span
                   style={{
-                    backgroundColor: '#eef2ff',
-                    color: '#4338ca',
+                    backgroundColor: 'var(--primary-light)',
+                    color: 'var(--primary-hover)',
                     padding: '0.15rem 0.55rem',
                     borderRadius: '9999px',
                     fontSize: '0.75rem',
@@ -941,8 +941,8 @@ export const StudentsPage = () => {
                   </div>
                   <span
                     style={{
-                      backgroundColor: '#eef2ff',
-                      color: '#4338ca',
+                      backgroundColor: 'var(--primary-light)',
+                      color: 'var(--primary-hover)',
                       padding: '0.2rem 0.6rem',
                       borderRadius: '9999px',
                       fontSize: '0.78rem',
@@ -995,9 +995,9 @@ export const StudentsPage = () => {
                         gap: '0.35rem',
                         padding: '0.25rem 0.6rem',
                         borderRadius: '4px',
-                        backgroundColor: '#eef2ff',
-                        color: '#3730a3',
-                        border: '1px solid #c7d2fe',
+                        backgroundColor: 'var(--primary-light)',
+                        color: 'var(--primary-deep)',
+                        border: '1px solid var(--primary-border)',
                         cursor: 'pointer',
                         fontSize: '0.8rem',
                         fontWeight: 600,
@@ -1078,8 +1078,8 @@ export const StudentsPage = () => {
                               onClick={() => handleOpenClassDetails(s.className)}
                               title={`Open ${toDisplayClassName(s.className)} records`}
                               style={{
-                                backgroundColor: '#eef2ff',
-                                color: '#3730a3',
+                                backgroundColor: 'var(--primary-light)',
+                                color: 'var(--primary-deep)',
                                 padding: '0.25rem 0.6rem',
                                 borderRadius: '4px',
                                 fontSize: '0.8rem',
@@ -1257,8 +1257,8 @@ export const StudentsPage = () => {
                           <td style={{ padding: '0.85rem 1rem', fontWeight: 600, color: 'var(--text-main)' }}>
                             <span
                               style={{
-                                backgroundColor: '#eef2ff',
-                                color: '#3730a3',
+                                backgroundColor: 'var(--primary-light)',
+                                color: 'var(--primary-deep)',
                                 padding: '0.25rem 0.65rem',
                                 borderRadius: '4px',
                                 fontSize: '0.85rem',

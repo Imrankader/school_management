@@ -3,7 +3,7 @@ import { schoolService } from '../../services/schoolService';
 import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
-import { CalendarClock, Edit } from 'lucide-react';
+import { CalendarClock, Edit, Search } from 'lucide-react';
 
 const toEditForm = (s) => ({
   subscriptionStart: s.subscriptionStart || '',
@@ -15,6 +15,7 @@ const toEditForm = (s) => ({
 export const SubscriptionPage = () => {
   const [schools, setSchools] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
   const [editSchool, setEditSchool] = useState(null);
   const [editForm, setEditForm] = useState(null);
@@ -64,6 +65,11 @@ export const SubscriptionPage = () => {
     }
   };
 
+  const filtered = schools.filter((s) =>
+    s.name.toLowerCase().includes(search.toLowerCase()) ||
+    (s.adminEmail || '').toLowerCase().includes(search.toLowerCase())
+  );
+
   return (
     <div>
       <Breadcrumb items={[{ label: 'Subscription' }]} />
@@ -75,6 +81,18 @@ export const SubscriptionPage = () => {
       </div>
 
       <div className="card">
+        <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)' }}>
+          <div style={{ position: 'relative', maxWidth: '320px' }}>
+            <Search size={15} style={{ position: 'absolute', left: '0.65rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <input
+              className="form-input"
+              style={{ paddingLeft: '2rem' }}
+              placeholder="Search by school name or user ID…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
         <div className="table-container">
           <table className="table">
             <thead>
@@ -91,9 +109,9 @@ export const SubscriptionPage = () => {
             <tbody>
               {loading ? (
                 <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</td></tr>
-              ) : schools.length === 0 ? (
-                <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No schools yet.</td></tr>
-              ) : schools.map((s) => (
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>{schools.length === 0 ? 'No schools yet.' : 'No schools match your search.'}</td></tr>
+              ) : filtered.map((s) => (
                 <tr key={s.id}>
                   <td style={{ fontWeight: 600 }}>{s.name}</td>
                   <td>{s.adminEmail || '—'}</td>

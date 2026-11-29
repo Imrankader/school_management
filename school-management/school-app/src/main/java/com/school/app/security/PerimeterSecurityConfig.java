@@ -58,6 +58,9 @@ public class PerimeterSecurityConfig {
                     .requestMatchers("/api/auth/audit-log", "/api/auth/audit-log/**").hasRole("ADMIN")
                     .requestMatchers("/api/auth/feature-toggles/all").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.PUT, "/api/auth/feature-toggles").hasRole("ADMIN")
+                    // a school's colour theme: every school role reads it (the whole portal is themed), only the Admin changes it
+                    .requestMatchers(HttpMethod.GET, "/api/auth/schools/me/theme").authenticated()
+                    .requestMatchers(HttpMethod.PUT, "/api/auth/schools/me/theme").hasRole("ADMIN")
                     .requestMatchers("/api/auth/schools/me", "/api/auth/schools/me/modules").hasRole("ADMIN")
                     .requestMatchers("/api/auth/schools", "/api/auth/schools/**").hasRole("SUPER_ADMIN")
                     .requestMatchers("/api/auth/vacancies", "/api/auth/vacancies/**").hasRole("ADMIN")

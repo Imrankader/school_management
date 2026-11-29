@@ -581,7 +581,7 @@ export const BulkBillingUploadModal = ({ isOpen, onClose, selectedClass, onSucce
                     width: '60px',
                     height: '60px',
                     borderRadius: '50%',
-                    backgroundColor: '#eef2ff',
+                    backgroundColor: 'var(--primary-light)',
                     color: 'var(--primary)',
                     display: 'flex',
                     alignItems: 'center',

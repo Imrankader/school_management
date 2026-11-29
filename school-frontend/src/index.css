@@ -10,6 +10,9 @@
   --primary-light: #eef2ff;
   --primary-border: #c7d2fe;
   --primary-glow: rgba(79, 70, 229, 0.16);
+  --primary-bright: #6366f1;       /* the lighter brand stop: logo, spinner */
+  --primary-rgb: 79, 70, 229;      /* channel form of --primary, for rgba() shadows and tints */
+  --glow-rgb: 99, 102, 241;        /* channel form of --primary-bright, for the sidebar / auth-panel glow */
   --accent-gold: #f59e0b;
   --accent-gold-light: #fef3c7;
 
@@ -168,7 +171,7 @@ p, span, div, label, input, button, select, textarea {
   width: 264px;
   background-color: var(--bg-sidebar);
   /* one soft light source from the top-left corner, not a flat slab */
-  background-image: radial-gradient(130% 55% at 0% 0%, rgba(99, 102, 241, 0.2), transparent 62%);
+  background-image: radial-gradient(130% 55% at 0% 0%, rgba(var(--glow-rgb), 0.2), transparent 62%);
   color: #f1f5f9;
   display: flex;
   flex-direction: column;
@@ -244,7 +247,7 @@ p, span, div, label, input, button, select, textarea {
 }
 
 .nav-link:focus-visible {
-  outline-color: #a5b4fc;
+  outline-color: var(--primary-border);
 }
 
 .nav-link.active {
@@ -563,14 +566,14 @@ p, span, div, label, input, button, select, textarea {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 4px 10px -4px rgba(79, 70, 229, 0.55);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 4px 10px -4px rgba(var(--primary-rgb), 0.55);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
   border-color: var(--primary-hover);
   transform: translateY(-1px);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 8px 16px -6px rgba(79, 70, 229, 0.6);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 8px 16px -6px rgba(var(--primary-rgb), 0.6);
 }
 
 .btn-primary:active:not(:disabled) { transform: translateY(0) scale(0.98); }
@@ -1060,7 +1063,7 @@ p, span, div, label, input, button, select, textarea {
   background-color: var(--ink);
   background-image:
     radial-gradient(60% 120% at 100% 0%, rgba(227, 168, 43, 0.28), transparent 60%),
-    radial-gradient(70% 140% at 0% 100%, rgba(99, 102, 241, 0.32), transparent 62%);
+    radial-gradient(70% 140% at 0% 100%, rgba(var(--glow-rgb), 0.32), transparent 62%);
   box-shadow: var(--shadow-lg);
 }
 
@@ -1207,7 +1210,7 @@ p, span, div, label, input, button, select, textarea {
   background-color: var(--ink);
   background-image:
     radial-gradient(70% 60% at 100% 0%, rgba(227, 168, 43, 0.3), transparent 62%),
-    radial-gradient(80% 70% at 0% 100%, rgba(99, 102, 241, 0.4), transparent 64%);
+    radial-gradient(80% 70% at 0% 100%, rgba(var(--glow-rgb), 0.4), transparent 64%);
 }
 
 .auth-brand::after {

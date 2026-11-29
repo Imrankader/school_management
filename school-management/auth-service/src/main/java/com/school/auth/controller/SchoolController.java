@@ -3,6 +3,7 @@ package com.school.auth.controller;
 import com.school.auth.dto.CreateSchoolRequest;
 import com.school.auth.dto.SchoolDTO;
 import com.school.auth.dto.SchoolModuleToggleDTO;
+import com.school.auth.dto.SchoolThemeDTO;
 import com.school.auth.dto.UpdateSubscriptionRequest;
 import com.school.auth.service.SchoolModuleToggleService;
 import com.school.auth.service.SchoolService;
@@ -52,6 +53,18 @@ public class SchoolController {
     public ResponseEntity<ApiResponse<List<SchoolModuleToggleDTO>>> getOwnModules() {
         Long schoolId = schoolService.resolveOwnSchoolId();
         return ResponseEntity.ok(ApiResponse.success(moduleToggleService.getTogglesForSchool(schoolId)));
+    }
+
+    /** Any logged-in school user (admin, teacher, parent): the colour theme their school has chosen. */
+    @GetMapping("/me/theme")
+    public ResponseEntity<ApiResponse<SchoolThemeDTO>> getOwnTheme() {
+        return ResponseEntity.ok(ApiResponse.success(schoolService.getOwnTheme()));
+    }
+
+    /** ADMIN-only: change (or reset, with a null colour) the caller's own school theme colour. */
+    @PutMapping("/me/theme")
+    public ResponseEntity<ApiResponse<SchoolThemeDTO>> updateOwnTheme(@Valid @RequestBody SchoolThemeDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Theme updated", schoolService.updateOwnTheme(request)));
     }
 
     @DeleteMapping("/{id}")

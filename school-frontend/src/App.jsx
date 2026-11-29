@@ -32,6 +32,9 @@ const lazyPage = (loader, name) => lazy(() => loader()
 
 const AdminDashboard = lazyPage(() => import('./pages/admin/AdminDashboard'), 'AdminDashboard');
 const StudentsPage = lazyPage(() => import('./pages/admin/StudentsPage'), 'StudentsPage');
+const StudentsOnLeavePage = lazyPage(() => import('./pages/admin/StudentsOnLeavePage'), 'StudentsOnLeavePage');
+const StaffOnLeavePage = lazyPage(() => import('./pages/admin/StaffOnLeavePage'), 'StaffOnLeavePage');
+const AppearancePage = lazyPage(() => import('./pages/admin/AppearancePage'), 'AppearancePage');
 const ParentsPage = lazyPage(() => import('./pages/admin/ParentsPage'), 'ParentsPage');
 const StaffAccountsPage = lazyPage(() => import('./pages/admin/StaffAccountsPage'), 'StaffAccountsPage');
 const MarksPage = lazyPage(() => import('./pages/admin/MarksPage'), 'MarksPage');
@@ -65,7 +68,7 @@ const HomeRedirect = () => {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a', color: '#fff', fontFamily: 'sans-serif' }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(255,255,255,0.2)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(255,255,255,0.2)', borderTopColor: 'var(--primary-bright)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
           <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
           <span style={{ fontSize: '0.9rem', color: '#94a3b8' }}>Loading EduCore Portal...</span>
         </div>
@@ -132,8 +135,10 @@ export const App = () => {
               >
                 <Route index element={<AdminDashboard />} />
                  <Route path="students" element={<ModuleGate moduleKey="STUDENTS"><StudentsPage /></ModuleGate>} />
+                <Route path="students/on-leave" element={<ModuleGate moduleKey="STUDENTS"><StudentsOnLeavePage /></ModuleGate>} />
                 <Route path="parents" element={<ParentsPage />} />
                 <Route path="staff" element={<ModuleGate moduleKey="STAFF"><StaffAccountsPage /></ModuleGate>} />
+                <Route path="staff/on-leave" element={<ModuleGate moduleKey="STAFF"><StaffOnLeavePage /></ModuleGate>} />
                 <Route path="marks" element={<ModuleGate moduleKey="MARKS"><MarksPage /></ModuleGate>} />
                 <Route path="academics" element={<Navigate to="/admin/marks" replace />} />
                 <Route path="attendance" element={<AttendancePage />} />
@@ -148,6 +153,7 @@ export const App = () => {
                 <Route path="module-access" element={<ModuleGate moduleKey="MODULE_ACCESS"><ModuleAccessPage /></ModuleGate>} />
                 <Route path="id-cards" element={<ModuleGate moduleKey="ID_CARDS"><IdCardsPage /></ModuleGate>} />
                 <Route path="daily-schedule" element={<ModuleGate moduleKey="DAILY_SCHEDULE"><DailySchedulePage /></ModuleGate>} />
+                <Route path="appearance" element={<AppearancePage />} />
                 <Route path="vacancies" element={<ModuleGate moduleKey="VACANCIES"><VacanciesPage /></ModuleGate>} />
                 <Route path="subscription" element={<ModuleGate moduleKey="SUBSCRIPTION"><SubscriptionViewPage /></ModuleGate>} />
                 <Route path="board-results" element={<ModuleGate moduleKey="BOARD_RESULTS"><AdminBoardResultsPage /></ModuleGate>} />

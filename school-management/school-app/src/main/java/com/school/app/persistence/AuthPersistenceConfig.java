@@ -23,7 +23,10 @@ public class AuthPersistenceConfig {
 
     @Bean(name = "authDataSource", destroyMethod = "close")
     public DataSource authDataSource(Environment env) {
-        return ModuleJpa.dataSource(env, "auth");
+        DataSource dataSource = ModuleJpa.dataSource(env, "auth");
+        // School theme colour: an optional column that must exist before Hibernate validates the schema.
+        ModuleJpa.addColumnIfMissing(dataSource, "schools", "theme_color", "VARCHAR(7)");
+        return dataSource;
     }
 
     @Bean(name = "authEntityManagerFactory")

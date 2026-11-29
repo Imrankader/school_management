@@ -28,6 +28,7 @@ public class FeatureToggleService {
         teacher.put("HOMEWORK", "Homework");
         teacher.put("HOLIDAYS", "Holidays");
         teacher.put("LEAVE", "Leave");
+        teacher.put("SCHEDULE", "Daily Schedule");
         teacher.put("BOARD_RESULTS", "Board Results");
         teacher.put("NOTIFICATIONS", "Announcements");
         MODULE_REGISTRY.put("TEACHER", teacher);
@@ -37,6 +38,7 @@ public class FeatureToggleService {
         parent.put("FEES", "Fees");
         parent.put("MARKS", "Marks");
         parent.put("BOARD_RESULTS", "Board Results");
+        parent.put("SCHEDULE", "Daily Schedule");
         parent.put("LEAVE", "Leave");
         parent.put("NOTIFICATIONS", "Notifications");
         MODULE_REGISTRY.put("PARENT", parent);

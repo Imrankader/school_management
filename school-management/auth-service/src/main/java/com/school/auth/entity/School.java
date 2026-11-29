@@ -39,6 +39,10 @@ public class School {
     @Builder.Default
     private boolean active = true;
 
+    /** The school's own brand colour as #rrggbb; null = the default EduCore theme. */
+    @Column(name = "theme_color", length = 7)
+    private String themeColor;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

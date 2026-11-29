@@ -2,6 +2,7 @@ package com.school.auth.service;
 
 import com.school.auth.dto.CreateSchoolRequest;
 import com.school.auth.dto.SchoolDTO;
+import com.school.auth.dto.SchoolThemeDTO;
 import com.school.auth.dto.UpdateSubscriptionRequest;
 import com.school.auth.entity.School;
 import com.school.auth.entity.User;
@@ -121,6 +122,25 @@ public class SchoolService {
         School school = schoolRepository.findById(schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("School", "id", schoolId));
         return toDTO(school, email);
+    }
+
+    /** The caller's own school theme colour (any school role: admin, teacher, parent). */
+    public SchoolThemeDTO getOwnTheme() {
+        School school = schoolRepository.findById(resolveOwnSchoolId())
+                .orElseThrow(() -> new ResourceNotFoundException("School", "id", resolveOwnSchoolId()));
+        return SchoolThemeDTO.builder().themeColor(school.getThemeColor()).build();
+    }
+
+    /** ADMIN: sets (or, with a null colour, resets) the caller's own school theme colour. */
+    @Transactional(transactionManager = "authTransactionManager")
+    public SchoolThemeDTO updateOwnTheme(SchoolThemeDTO request) {
+        Long schoolId = resolveOwnSchoolId();
+        School school = schoolRepository.findById(schoolId)
+                .orElseThrow(() -> new ResourceNotFoundException("School", "id", schoolId));
+        String color = request.getThemeColor();
+        school.setThemeColor(color == null || color.isBlank() ? null : color.toLowerCase());
+        School saved = schoolRepository.save(school);
+        return SchoolThemeDTO.builder().themeColor(saved.getThemeColor()).build();
     }
 
     /** Resolves the caller's own schoolId from their User row (never a path/body parameter). */

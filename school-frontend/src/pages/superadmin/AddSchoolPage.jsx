@@ -3,13 +3,14 @@ import { schoolService } from '../../services/schoolService';
 import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
-import { Building2, Plus, Settings, ToggleLeft, ToggleRight, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Building2, Plus, Search, Settings, ToggleLeft, ToggleRight, Trash2, Eye, EyeOff } from 'lucide-react';
 
 const EMPTY_FORM = { name: '', adminName: '', adminEmail: '', adminPassword: '' };
 
 export const AddSchoolPage = () => {
   const [schools, setSchools] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -122,6 +123,11 @@ export const AddSchoolPage = () => {
     }
   };
 
+  const filtered = schools.filter((s) =>
+    s.name.toLowerCase().includes(search.toLowerCase()) ||
+    (s.adminEmail || '').toLowerCase().includes(search.toLowerCase())
+  );
+
   return (
     <div>
       <Breadcrumb items={[{ label: 'Add School' }]} />
@@ -136,6 +142,18 @@ export const AddSchoolPage = () => {
       </div>
 
       <div className="card">
+        <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)' }}>
+          <div style={{ position: 'relative', maxWidth: '320px' }}>
+            <Search size={15} style={{ position: 'absolute', left: '0.65rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <input
+              className="form-input"
+              style={{ paddingLeft: '2rem' }}
+              placeholder="Search by school name or user ID…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
         <div className="table-container">
           <table className="table">
             <thead>
@@ -150,9 +168,9 @@ export const AddSchoolPage = () => {
             <tbody>
               {loading ? (
                 <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</td></tr>
-              ) : schools.length === 0 ? (
-                <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No schools yet.</td></tr>
-              ) : schools.map((s) => (
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>{schools.length === 0 ? 'No schools yet.' : 'No schools match your search.'}</td></tr>
+              ) : filtered.map((s) => (
                 <tr key={s.id}>
                   <td style={{ fontWeight: 600 }}>{s.name}</td>
                   <td>{s.adminEmail || '—'}</td>
