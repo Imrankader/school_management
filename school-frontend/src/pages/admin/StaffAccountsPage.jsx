@@ -4,7 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder';
-import { ShieldCheck, Search, Mail, KeyRound, GraduationCap, UserPlus, Trash2, AlertCircle, History } from 'lucide-react';
+import { ShieldCheck, Search, Mail, KeyRound, GraduationCap, UserPlus, Trash2, AlertCircle, History, Pencil } from 'lucide-react';
 
 const EMPTY_ADD_FORM = { name: '', email: '', password: '', role: 'TEACHER', assignedClass: '', assignedSection: '', dateOfBirth: '' };
 
@@ -16,6 +16,10 @@ export const StaffAccountsPage = () => {
   const [resetModalUser, setResetModalUser] = useState(null);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resetting, setResetting] = useState(false);
+
+  const [classModalUser, setClassModalUser] = useState(null);
+  const [classForm, setClassForm] = useState({ assignedClass: '', assignedSection: '' });
+  const [savingClass, setSavingClass] = useState(false);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addForm, setAddForm] = useState(EMPTY_ADD_FORM);
@@ -81,6 +85,8 @@ export const StaffAccountsPage = () => {
         return `deleted a ${targetLabel} account (${entry.targetEmail})`;
       case 'RESET_PASSWORD':
         return `reset the password for ${entry.targetEmail}`;
+      case 'UPDATE_CLASS':
+        return `updated the assigned class for ${entry.targetEmail}`;
       default:
         return `${entry.action} — ${entry.targetEmail || ''}`;
     }
@@ -102,6 +108,30 @@ export const StaffAccountsPage = () => {
       addToast(err.response?.data?.message || 'Failed to update password', 'error');
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleOpenClassEdit = (s) => {
+    setClassModalUser(s);
+    setClassForm({ assignedClass: s.assignedClass || '', assignedSection: s.assignedSection || '' });
+  };
+
+  const handleSaveClass = async () => {
+    if (!classModalUser) return;
+    setSavingClass(true);
+    try {
+      await authService.updateStaffClass(classModalUser.id, {
+        assignedClass: classForm.assignedClass || null,
+        assignedSection: classForm.assignedSection.trim() || null,
+      });
+      addToast(`Assigned class updated for ${classModalUser.name}. They must log out and log in again for it to take effect.`, 'success');
+      setClassModalUser(null);
+      loadStaff();
+      loadAuditLog();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update assigned class', 'error');
+    } finally {
+      setSavingClass(false);
     }
   };
 
@@ -229,6 +259,15 @@ export const StaffAccountsPage = () => {
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                      {s.role === 'TEACHER' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleOpenClassEdit(s)}
+                        >
+                          <Pencil size={13} /> Edit Class
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -300,6 +339,48 @@ export const StaffAccountsPage = () => {
             autoFocus
           />
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!classModalUser}
+        onClose={() => setClassModalUser(null)}
+        title={`Edit Assigned Class — ${classModalUser?.name || ''}`}
+        icon={Pencil}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setClassModalUser(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" onClick={handleSaveClass} disabled={savingClass}>
+              {savingClass ? 'Saving...' : 'Save'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-group">
+          <label className="form-label">Assigned Class</label>
+          <select
+            className="form-select"
+            value={classForm.assignedClass}
+            onChange={(e) => setClassForm({ ...classForm, assignedClass: e.target.value })}
+          >
+            <option value="">-- Not assigned --</option>
+            {CLASS_CONFIG.map((c) => (
+              <option key={c.internalValue} value={c.internalValue}>{c.displayLabel}</option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Assigned Section</label>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="e.g. A, or Lily"
+            value={classForm.assignedSection}
+            onChange={(e) => setClassForm({ ...classForm, assignedSection: e.target.value })}
+          />
+        </div>
+        <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.75rem', marginBottom: 0 }}>
+          The teacher must log out and log back in for this change to take effect.
+        </p>
       </Modal>
 
       <Modal

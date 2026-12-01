@@ -111,6 +111,20 @@ public class AuthController {
     }
 
     /**
+     * PUT /api/auth/staff/{id}/class — Admin assigns or changes a Teacher's homeroom
+     * class/section. ADMIN only (enforced by SecurityConfig). Either field may be omitted/blank
+     * to clear it. The teacher must log in again for the change to take effect.
+     * Request body: { assignedClass, assignedSection }
+     */
+    @PutMapping("/staff/{id}/class")
+    public ResponseEntity<ApiResponse<Void>> updateAssignedClass(
+            @PathVariable("id") Long id,
+            @RequestBody java.util.Map<String, String> body) {
+        userService.updateAssignedClass(id, body.get("assignedClass"), body.get("assignedSection"));
+        return ResponseEntity.ok(ApiResponse.success("Assigned class updated", null));
+    }
+
+    /**
      * DELETE /api/auth/staff/{id} — Admin deletes a Teacher or Admin account. ADMIN only
      * (enforced by SecurityConfig). Refuses to delete your own account or the last admin.
      */

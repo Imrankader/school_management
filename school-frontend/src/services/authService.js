@@ -47,6 +47,11 @@ export const authService = {
     return response.data;
   },
 
+  updateStaffClass: async (userId, { assignedClass, assignedSection }) => {
+    const response = await api.put(`/api/auth/staff/${userId}/class`, { assignedClass, assignedSection });
+    return response.data;
+  },
+
   getAuditLog: async () => {
     const response = await api.get('/api/auth/audit-log');
     return response.data;

@@ -392,6 +392,25 @@ public class UserService {
     }
 
     /**
+     * Admin assigns or changes which class/section a Teacher account is the homeroom teacher
+     * for (leave records and the "my class" views are filtered by this). Either field may be
+     * blank to clear it. The teacher must log in again to pick up the change, since it is baked
+     * into their JWT at login.
+     */
+    public void updateAssignedClass(Long userId, String assignedClass, String assignedSection) {
+        User target = userRepository.findByIdAndSchoolId(userId, resolveCallerSchoolId())
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (target.getRole() != Role.TEACHER) {
+            throw new BadRequestException("Only Teacher accounts can have an assigned class.");
+        }
+        target.setAssignedClass(assignedClass == null || assignedClass.isBlank() ? null : assignedClass.trim());
+        target.setAssignedSection(assignedSection == null || assignedSection.isBlank() ? null : assignedSection.trim());
+        userRepository.save(target);
+        log.info("{} updated assigned class for user id: {} ({})", currentActorEmail(), userId, target.getEmail());
+        logAudit("UPDATE_CLASS", target.getEmail(), target.getRole().name(), null);
+    }
+
+    /**
      * Admin deletes a staff (ADMIN/TEACHER) account. Refuses to delete your own account or the
      * last remaining administrator, so the school can never lock itself out of the admin portal.
      */
