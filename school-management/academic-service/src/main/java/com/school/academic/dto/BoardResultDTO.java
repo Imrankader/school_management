@@ -22,8 +22,11 @@ public class BoardResultDTO {
     private Long schoolId;
 
     // Cross-school sharing, set only by Super Admin; independent of (and never implied by) schoolId.
+    // sharedWithAll / sharedWithSchoolId are the old single-choice fields, still read for
+    // backward compatibility; sharedWithSchoolIds (the checkbox picker) is the current one.
     private Boolean sharedWithAll;
     private Long sharedWithSchoolId;
+    private List<Long> sharedWithSchoolIds;
 
     private Long studentId;
 

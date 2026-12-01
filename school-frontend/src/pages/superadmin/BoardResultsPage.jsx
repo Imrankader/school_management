@@ -3,7 +3,7 @@ import { academicService } from '../../services/academicService';
 import { schoolService } from '../../services/schoolService';
 import { useToast } from '../../context/ToastContext';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
-import { Award, Plus, Trash2, Edit2, Save, RefreshCw } from 'lucide-react';
+import { Award, Plus, Trash2, Edit2, Save, RefreshCw, CheckSquare, Square } from 'lucide-react';
 
 const BOARD_OPTIONS = [
   { value: 'STATE_BOARD', label: 'State Board' },
@@ -19,8 +19,7 @@ const defaultAcademicYear = () => {
 
 const emptyForm = () => ({
   schoolId: '', // required: the school this student actually belongs to
-  shareMode: 'none', // 'none' | 'all' | 'one'
-  sharedWithSchoolId: '',
+  sharedWithSchoolIds: [], // the other schools this is also shared with, checked one by one
   studentName: '',
   board: 'STATE_BOARD',
   standard: 'X',
@@ -74,12 +73,18 @@ export const BoardResultsPage = () => {
     return schools.find((s) => String(s.id) === String(id))?.name || `School #${id}`;
   };
 
+  // The checkbox list's picked set, merged with any legacy single-school value not yet re-saved.
+  const sharedSchoolIds = (r) => {
+    const ids = new Set((r.sharedWithSchoolIds || []).map(String));
+    if (r.sharedWithSchoolId !== null && r.sharedWithSchoolId !== undefined) ids.add(String(r.sharedWithSchoolId));
+    return ids;
+  };
+
   const shareLabel = (r) => {
     if (r.sharedWithAll) return 'Shared with all schools';
-    if (r.sharedWithSchoolId !== null && r.sharedWithSchoolId !== undefined) {
-      return `Also shared with ${schoolLabel(r.sharedWithSchoolId)}`;
-    }
-    return 'Not shared';
+    const ids = sharedSchoolIds(r);
+    if (ids.size === 0) return 'Not shared';
+    return `Also shared with ${[...ids].map(schoolLabel).join(', ')}`;
   };
 
   // What a school's Admin and Parents see: its own results, plus anything shared with it
@@ -90,7 +95,7 @@ export const BoardResultsPage = () => {
       r.schoolId === null || r.schoolId === undefined
       || String(r.schoolId) === filterSchool
       || r.sharedWithAll
-      || String(r.sharedWithSchoolId) === filterSchool);
+      || sharedSchoolIds(r).has(filterSchool));
   }, [results, filterSchool]);
 
   const loadResults = async () => {
@@ -162,8 +167,9 @@ export const BoardResultsPage = () => {
     setEditingId(result.id);
     setForm({
       schoolId: result.schoolId === null || result.schoolId === undefined ? '' : String(result.schoolId),
-      shareMode: result.sharedWithAll ? 'all' : (result.sharedWithSchoolId ? 'one' : 'none'),
-      sharedWithSchoolId: result.sharedWithSchoolId === null || result.sharedWithSchoolId === undefined ? '' : String(result.sharedWithSchoolId),
+      sharedWithSchoolIds: result.sharedWithAll
+        ? schools.filter((s) => String(s.id) !== String(result.schoolId)).map((s) => String(s.id))
+        : [...sharedSchoolIds(result)],
       studentName: result.studentName || '',
       board: result.board,
       standard: result.standard,
@@ -201,10 +207,6 @@ export const BoardResultsPage = () => {
       addToast('Please enter the student name', 'warning');
       return;
     }
-    if (form.shareMode === 'one' && !form.sharedWithSchoolId) {
-      addToast('Please choose the other school to share this with', 'warning');
-      return;
-    }
     const cleanSubjects = form.subjects
       .filter((s) => s.subjectName.trim())
       .map((s) => ({ subjectName: s.subjectName.trim(), marks: Number(s.marks) || 0 }));
@@ -215,8 +217,8 @@ export const BoardResultsPage = () => {
     const targetSchoolId = Number(form.schoolId);
     const payload = {
       schoolId: targetSchoolId,
-      sharedWithAll: form.shareMode === 'all',
-      sharedWithSchoolId: form.shareMode === 'one' ? Number(form.sharedWithSchoolId) : null,
+      sharedWithAll: false,
+      sharedWithSchoolIds: form.sharedWithSchoolIds.map(Number),
       studentName: form.studentName.trim(),
       board: form.board,
       standard: form.standard,
@@ -280,7 +282,11 @@ export const BoardResultsPage = () => {
                 id="board-result-school"
                 className="form-select"
                 value={form.schoolId}
-                onChange={(e) => setForm({ ...form, schoolId: e.target.value })}
+                onChange={(e) => setForm({
+                  ...form,
+                  schoolId: e.target.value,
+                  sharedWithSchoolIds: form.sharedWithSchoolIds.filter((id) => id !== e.target.value),
+                })}
                 required
               >
                 <option value="">-- Choose the student's school --</option>
@@ -296,31 +302,67 @@ export const BoardResultsPage = () => {
               </div>
             </div>
 
-            <div className="form-group" style={{ margin: '0 0 1.25rem', maxWidth: '420px' }}>
-              <label className="form-label" htmlFor="board-result-share">Also share with</label>
-              <select
-                id="board-result-share"
-                className="form-select"
-                value={form.shareMode}
-                onChange={(e) => setForm({ ...form, shareMode: e.target.value })}
-              >
-                <option value="none">Not shared — only the owning school</option>
-                <option value="all">All schools</option>
-                <option value="one">One other school</option>
-              </select>
-              {form.shareMode === 'one' && (
-                <select
-                  className="form-select"
-                  style={{ marginTop: '0.5rem' }}
-                  value={form.sharedWithSchoolId}
-                  onChange={(e) => setForm({ ...form, sharedWithSchoolId: e.target.value })}
-                >
-                  <option value="">-- Choose the other school --</option>
-                  {schools.filter((s) => String(s.id) !== form.schoolId).map((s) => (
-                    <option key={s.id} value={String(s.id)}>{s.name}</option>
-                  ))}
-                </select>
-              )}
+            <div className="form-group" style={{ margin: '0 0 1.25rem', maxWidth: '520px' }}>
+              <label className="form-label">Also share with</label>
+              {(() => {
+                const otherSchools = schools.filter((s) => String(s.id) !== form.schoolId);
+                const allSelected = otherSchools.length > 0 && otherSchools.every((s) => form.sharedWithSchoolIds.includes(String(s.id)));
+                return (
+                  <>
+                    <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={otherSchools.length === 0}
+                        onClick={() => setForm({ ...form, sharedWithSchoolIds: otherSchools.map((s) => String(s.id)) })}
+                      >
+                        <CheckSquare size={13} /> Select All
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={form.sharedWithSchoolIds.length === 0}
+                        onClick={() => setForm({ ...form, sharedWithSchoolIds: [] })}
+                      >
+                        <Square size={13} /> Clear
+                      </button>
+                    </div>
+                    {otherSchools.length === 0 ? (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No other schools to share with yet.</div>
+                    ) : (
+                      <div style={{
+                        display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '0.4rem',
+                        maxHeight: '180px', overflowY: 'auto', padding: '0.6rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)',
+                      }}>
+                        {otherSchools.map((s) => {
+                          const id = String(s.id);
+                          const checked = form.sharedWithSchoolIds.includes(id);
+                          return (
+                            <label key={id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => setForm({
+                                  ...form,
+                                  sharedWithSchoolIds: e.target.checked
+                                    ? [...form.sharedWithSchoolIds, id]
+                                    : form.sharedWithSchoolIds.filter((x) => x !== id),
+                                })}
+                              />
+                              {s.name}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {allSelected && (
+                      <div style={{ fontSize: '0.72rem', color: 'var(--success, #16a34a)', marginTop: '0.3rem' }}>
+                        Shared with every current school. A newly added school won't be included automatically — come back and check it too.
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
                 Shared schools see this under "Inter-School Achievers", clearly tagged with the owning school's name — never mixed into their own results or stats. Each school also needs the Board Results module switched on in its Modules.
               </div>
@@ -567,7 +609,7 @@ export const BoardResultsPage = () => {
                       </span>
                     </td>
                     <td>
-                      <span className={r.sharedWithAll || r.sharedWithSchoolId ? 'badge badge-secondary' : ''} style={{ fontSize: '0.78rem' }}>
+                      <span className={r.sharedWithAll || sharedSchoolIds(r).size > 0 ? 'badge badge-secondary' : ''} style={{ fontSize: '0.78rem' }}>
                         {shareLabel(r)}
                       </span>
                     </td>

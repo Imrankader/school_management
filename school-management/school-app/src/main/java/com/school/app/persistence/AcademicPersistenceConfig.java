@@ -30,6 +30,15 @@ public class AcademicPersistenceConfig {
         // stays the source of truth; these are the new, independent "who else sees it" controls.
         ModuleJpa.addColumnIfMissing(dataSource, "board_results", "shared_with_all", "BOOLEAN DEFAULT FALSE");
         ModuleJpa.addColumnIfMissing(dataSource, "board_results", "shared_with_school_id", "BIGINT");
+        // Multi-school picker replacing the single shared_with_school_id above; idempotent carry-
+        // forward of any row already using the old single-school column, so nothing already
+        // shared silently stops being shared once the Super Admin form moves to checkboxes.
+        ModuleJpa.runIdempotentDdl(dataSource, "CREATE TABLE IF NOT EXISTS board_result_shared_schools ("
+                + "board_result_id BIGINT NOT NULL, school_id BIGINT NOT NULL)");
+        ModuleJpa.runIdempotentDdl(dataSource, "INSERT INTO board_result_shared_schools (board_result_id, school_id) "
+                + "SELECT id, shared_with_school_id FROM board_results WHERE shared_with_school_id IS NOT NULL "
+                + "AND NOT EXISTS (SELECT 1 FROM board_result_shared_schools s "
+                + "WHERE s.board_result_id = board_results.id AND s.school_id = board_results.shared_with_school_id)");
         // Marks "Section Subjects": which subjects each class + section studies (pre-selects the mark sheet columns).
         ModuleJpa.runIdempotentDdl(dataSource, "CREATE TABLE IF NOT EXISTS section_subjects ("
                 + "id BIGSERIAL PRIMARY KEY, school_id BIGINT NOT NULL, class_name VARCHAR(50) NOT NULL, "

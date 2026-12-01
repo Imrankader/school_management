@@ -66,9 +66,9 @@ public class BoardResultSchoolTargetingTest {
         return d;
     }
 
-    private BoardResultDTO dtoSharedWithSchool(Long schoolId, Long sharedWithSchoolId) {
+    private BoardResultDTO dtoSharedWithSchools(Long schoolId, Long... sharedWithSchoolIds) {
         BoardResultDTO d = dto(schoolId);
-        d.setSharedWithSchoolId(sharedWithSchoolId);
+        d.setSharedWithSchoolIds(List.of(sharedWithSchoolIds));
         return d;
     }
 
@@ -87,6 +87,7 @@ public class BoardResultSchoolTargetingTest {
         assertEquals(3L, saved.getValue().getSchoolId());
         assertFalse(Boolean.TRUE.equals(saved.getValue().getSharedWithAll()));
         assertNull(saved.getValue().getSharedWithSchoolId());
+        assertTrue(saved.getValue().getSharedWithSchoolIds().isEmpty());
     }
 
     @Test
@@ -106,14 +107,15 @@ public class BoardResultSchoolTargetingTest {
     }
 
     @Test
-    void createCanShareWithOneNamedSchoolWhileKeepingItsOwner() {
-        service.createBoardResult(dtoSharedWithSchool(3L, 7L), 3L);
+    void createCanShareWithSeveralNamedSchoolsWhileKeepingItsOwner() {
+        service.createBoardResult(dtoSharedWithSchools(3L, 7L, 8L), 3L);
 
         ArgumentCaptor<BoardResult> saved = ArgumentCaptor.forClass(BoardResult.class);
         Mockito.verify(repo).save(saved.capture());
         assertEquals(3L, saved.getValue().getSchoolId());
-        assertEquals(7L, saved.getValue().getSharedWithSchoolId());
+        assertEquals(java.util.Set.of(7L, 8L), saved.getValue().getSharedWithSchoolIds());
         assertFalse(Boolean.TRUE.equals(saved.getValue().getSharedWithAll()));
+        assertNull(saved.getValue().getSharedWithSchoolId());
     }
 
     @Test
@@ -147,6 +149,33 @@ public class BoardResultSchoolTargetingTest {
         Mockito.verify(repo).save(saved.capture());
         assertEquals(2L, saved.getValue().getSchoolId());
         assertTrue(saved.getValue().getSharedWithAll());
+    }
+
+    @Test
+    void superAdminUpdateReplacesSharedSchoolsRatherThanAddingToThem() {
+        BoardResult legacy = existing(5L, 2L);
+        legacy.getSharedWithSchoolIds().add(99L);
+        Mockito.when(repo.findById(5L)).thenReturn(Optional.of(legacy));
+
+        service.updateBoardResultAsSuperAdmin(5L, dtoSharedWithSchools(2L, 7L, 8L));
+
+        ArgumentCaptor<BoardResult> saved = ArgumentCaptor.forClass(BoardResult.class);
+        Mockito.verify(repo).save(saved.capture());
+        assertEquals(java.util.Set.of(7L, 8L), saved.getValue().getSharedWithSchoolIds());
+    }
+
+    @Test
+    void superAdminUpdateClearsTheLegacySingleSchoolColumn() {
+        BoardResult legacy = existing(5L, 2L);
+        legacy.setSharedWithSchoolId(99L);
+        Mockito.when(repo.findById(5L)).thenReturn(Optional.of(legacy));
+
+        service.updateBoardResultAsSuperAdmin(5L, dtoSharedWithSchools(2L, 7L));
+
+        ArgumentCaptor<BoardResult> saved = ArgumentCaptor.forClass(BoardResult.class);
+        Mockito.verify(repo).save(saved.capture());
+        assertNull(saved.getValue().getSharedWithSchoolId());
+        assertEquals(java.util.Set.of(7L), saved.getValue().getSharedWithSchoolIds());
     }
 
     @Test

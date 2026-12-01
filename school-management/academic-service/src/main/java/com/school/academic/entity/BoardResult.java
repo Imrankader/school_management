@@ -5,7 +5,9 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A Class X / XII board exam result for one student: the board, standard, academic year,
@@ -74,11 +76,27 @@ public class BoardResult {
      */
     private Long schoolId;
 
-    /** Share this result with every school's Admin/Parent/Teacher portals, not just its owner. */
+    /**
+     * Legacy "share with every school" flag from before the school-by-school picker below
+     * existed. Still honored on read for any row already set this way; no longer written by the
+     * Super Admin form, which now checks every school explicitly instead (see
+     * {@link #sharedWithSchoolIds}).
+     */
     private Boolean sharedWithAll;
 
-    /** Share this result with one additional specific school (besides its owner). */
+    /**
+     * Legacy "share with exactly one other school" column from before multi-select existed.
+     * Still honored on read (and migrated into {@link #sharedWithSchoolIds} at boot); no longer
+     * written by the Super Admin form.
+     */
     private Long sharedWithSchoolId;
+
+    /** Share this result with these additional specific schools (besides its owner), chosen one by one. */
+    @ElementCollection
+    @CollectionTable(name = "board_result_shared_schools", joinColumns = @JoinColumn(name = "board_result_id"))
+    @Column(name = "school_id")
+    @Builder.Default
+    private Set<Long> sharedWithSchoolIds = new HashSet<>();
 
     @PrePersist
     public void prePersist() {

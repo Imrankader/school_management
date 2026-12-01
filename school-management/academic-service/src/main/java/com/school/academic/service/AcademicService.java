@@ -23,7 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 
 /**
@@ -505,7 +507,7 @@ public class AcademicService {
                 .photo(dto.getPhoto())
                 .schoolId(schoolId)
                 .sharedWithAll(Boolean.TRUE.equals(dto.getSharedWithAll()))
-                .sharedWithSchoolId(dto.getSharedWithSchoolId())
+                .sharedWithSchoolIds(toSharedSchoolIdSet(dto.getSharedWithSchoolIds()))
                 .build();
         BoardResult saved = boardResultRepository.save(result);
         return toBoardResultDTO(saved);
@@ -525,8 +527,10 @@ public class AcademicService {
     /**
      * Super Admin's edit: finds the row by id alone and also sets its owner school
      * (dto.schoolId — required, who the student actually belongs to) and cross-school sharing
-     * (dto.sharedWithAll / dto.sharedWithSchoolId — independent of ownership). Every other role
-     * goes through {@link #updateBoardResult}, which never changes either.
+     * (dto.sharedWithAll / dto.sharedWithSchoolIds — independent of ownership). Every other role
+     * goes through {@link #updateBoardResult}, which never changes either. Saving here always
+     * rewrites sharedWithSchoolIds from scratch and clears the legacy single-school column, so a
+     * result once shared the old way and re-saved here moves fully onto the new picker.
      */
     @Transactional(transactionManager = "academicTransactionManager")
     public BoardResultDTO updateBoardResultAsSuperAdmin(Long id, BoardResultDTO dto) {
@@ -536,9 +540,15 @@ public class AcademicService {
         applyBoardResultFields(existing, dto);
         existing.setSchoolId(dto.getSchoolId());
         existing.setSharedWithAll(Boolean.TRUE.equals(dto.getSharedWithAll()));
-        existing.setSharedWithSchoolId(dto.getSharedWithSchoolId());
+        existing.setSharedWithSchoolId(null);
+        existing.getSharedWithSchoolIds().clear();
+        existing.getSharedWithSchoolIds().addAll(toSharedSchoolIdSet(dto.getSharedWithSchoolIds()));
         BoardResult saved = boardResultRepository.save(existing);
         return toBoardResultDTO(saved);
+    }
+
+    private static Set<Long> toSharedSchoolIdSet(List<Long> ids) {
+        return ids == null ? new HashSet<>() : new HashSet<>(ids);
     }
 
     /**
@@ -617,6 +627,8 @@ public class AcademicService {
                 .schoolId(result.getSchoolId())
                 .sharedWithAll(Boolean.TRUE.equals(result.getSharedWithAll()))
                 .sharedWithSchoolId(result.getSharedWithSchoolId())
+                .sharedWithSchoolIds(result.getSharedWithSchoolIds() == null
+                        ? List.of() : List.copyOf(result.getSharedWithSchoolIds()))
                 .studentId(result.getStudentId())
                 .admissionNumber(result.getAdmissionNumber())
                 .studentName(result.getStudentName())
