@@ -26,6 +26,10 @@ public class AcademicPersistenceConfig {
         DataSource dataSource = ModuleJpa.dataSource(env, "academic");
         // Daily Schedule "Session": an optional column that must exist before Hibernate validates the schema.
         ModuleJpa.addColumnIfMissing(dataSource, "class_schedule", "session_name", "VARCHAR(100)");
+        // Board Results cross-school sharing: owner school (existing school_id column, repurposed)
+        // stays the source of truth; these are the new, independent "who else sees it" controls.
+        ModuleJpa.addColumnIfMissing(dataSource, "board_results", "shared_with_all", "BOOLEAN DEFAULT FALSE");
+        ModuleJpa.addColumnIfMissing(dataSource, "board_results", "shared_with_school_id", "BIGINT");
         // Marks "Section Subjects": which subjects each class + section studies (pre-selects the mark sheet columns).
         ModuleJpa.runIdempotentDdl(dataSource, "CREATE TABLE IF NOT EXISTS section_subjects ("
                 + "id BIGSERIAL PRIMARY KEY, school_id BIGINT NOT NULL, class_name VARCHAR(50) NOT NULL, "

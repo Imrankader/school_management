@@ -820,7 +820,7 @@ export const ParentDashboard = () => {
 
       {/* Board Results — high scorers entered by Super Admin */}
       {activeTab === 'board_results' && isEnabled('BOARD_RESULTS') && (
-        <BoardResultsView results={boardResults} />
+        <BoardResultsView results={boardResults} ownSchoolId={user?.schoolId} />
       )}
 
       {/* ========================================================================= */}

@@ -64,7 +64,21 @@ public class BoardResult {
 
     private LocalDateTime updatedAt;
 
+    /**
+     * The school this student actually belongs to (chosen by Super Admin when the result is
+     * created — there is no linked student account to derive it from). Required for new rows;
+     * never changed except by Super Admin re-assigning a wrongly-entered owner. Rows saved before
+     * this field existed as the single source of truth may still have it NULL — those are treated
+     * as "owner unknown" and only ever appear under Inter-School Achievers, never under any
+     * school's own results.
+     */
     private Long schoolId;
+
+    /** Share this result with every school's Admin/Parent/Teacher portals, not just its owner. */
+    private Boolean sharedWithAll;
+
+    /** Share this result with one additional specific school (besides its owner). */
+    private Long sharedWithSchoolId;
 
     @PrePersist
     public void prePersist() {

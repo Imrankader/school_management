@@ -18,7 +18,9 @@ const defaultAcademicYear = () => {
 };
 
 const emptyForm = () => ({
-  schoolId: '', // '' = shown to all schools
+  schoolId: '', // required: the school this student actually belongs to
+  shareMode: 'none', // 'none' | 'all' | 'one'
+  sharedWithSchoolId: '',
   studentName: '',
   board: 'STATE_BOARD',
   standard: 'X',
@@ -33,9 +35,12 @@ const emptyForm = () => ({
 
 /**
  * Super Admin's Board Result entry. Student name is typed freely — no search/select step —
- * so results can also be entered for students who don't have an account yet. "Show to" picks
- * which school's Admin/Parents see the result — one school, or all schools (schoolId null).
- * studentId is omitted intentionally; it's optional in the backend.
+ * so results can also be entered for students who don't have an account yet; there's no linked
+ * student account to derive a school from, so "Belongs to" is required and always names the
+ * student's real school. "Also share with" is a separate, independent choice — it's how a
+ * result additionally shows up under Inter-School Achievers elsewhere, never mixed into the
+ * receiving school's own results or stats. studentId is omitted intentionally; it's optional in
+ * the backend.
  */
 export const BoardResultsPage = () => {
   const [results, setResults] = useState([]);
@@ -65,14 +70,27 @@ export const BoardResultsPage = () => {
   };
 
   const schoolLabel = (id) => {
-    if (id === null || id === undefined || id === '') return 'All schools';
+    if (id === null || id === undefined || id === '') return 'Owner unknown (legacy)';
     return schools.find((s) => String(s.id) === String(id))?.name || `School #${id}`;
   };
 
-  // What a school's Admin and Parents see: its own results plus the "all schools" ones.
+  const shareLabel = (r) => {
+    if (r.sharedWithAll) return 'Shared with all schools';
+    if (r.sharedWithSchoolId !== null && r.sharedWithSchoolId !== undefined) {
+      return `Also shared with ${schoolLabel(r.sharedWithSchoolId)}`;
+    }
+    return 'Not shared';
+  };
+
+  // What a school's Admin and Parents see: its own results, plus anything shared with it
+  // (to every school, to it by name, or a legacy result with no known owner at all).
   const visibleResults = useMemo(() => {
     if (!filterSchool) return results;
-    return results.filter((r) => r.schoolId === null || r.schoolId === undefined || String(r.schoolId) === filterSchool);
+    return results.filter((r) =>
+      r.schoolId === null || r.schoolId === undefined
+      || String(r.schoolId) === filterSchool
+      || r.sharedWithAll
+      || String(r.sharedWithSchoolId) === filterSchool);
   }, [results, filterSchool]);
 
   const loadResults = async () => {
@@ -144,6 +162,8 @@ export const BoardResultsPage = () => {
     setEditingId(result.id);
     setForm({
       schoolId: result.schoolId === null || result.schoolId === undefined ? '' : String(result.schoolId),
+      shareMode: result.sharedWithAll ? 'all' : (result.sharedWithSchoolId ? 'one' : 'none'),
+      sharedWithSchoolId: result.sharedWithSchoolId === null || result.sharedWithSchoolId === undefined ? '' : String(result.sharedWithSchoolId),
       studentName: result.studentName || '',
       board: result.board,
       standard: result.standard,
@@ -173,8 +193,16 @@ export const BoardResultsPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.schoolId) {
+      addToast('Please choose which school this student belongs to', 'warning');
+      return;
+    }
     if (!form.studentName.trim()) {
       addToast('Please enter the student name', 'warning');
+      return;
+    }
+    if (form.shareMode === 'one' && !form.sharedWithSchoolId) {
+      addToast('Please choose the other school to share this with', 'warning');
       return;
     }
     const cleanSubjects = form.subjects
@@ -184,9 +212,11 @@ export const BoardResultsPage = () => {
       addToast('Add at least one subject with marks', 'warning');
       return;
     }
-    const targetSchoolId = form.schoolId === '' ? null : Number(form.schoolId);
+    const targetSchoolId = Number(form.schoolId);
     const payload = {
       schoolId: targetSchoolId,
+      sharedWithAll: form.shareMode === 'all',
+      sharedWithSchoolId: form.shareMode === 'one' ? Number(form.sharedWithSchoolId) : null,
       studentName: form.studentName.trim(),
       board: form.board,
       standard: form.standard,
@@ -242,17 +272,18 @@ export const BoardResultsPage = () => {
         <div className="card-body">
           <form onSubmit={handleSubmit}>
             <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.6rem' }}>
-              Visibility
+              Ownership & Visibility
             </div>
             <div className="form-group" style={{ margin: '0 0 1.25rem', maxWidth: '420px' }}>
-              <label className="form-label" htmlFor="board-result-school">Show to *</label>
+              <label className="form-label" htmlFor="board-result-school">Belongs to *</label>
               <select
                 id="board-result-school"
                 className="form-select"
                 value={form.schoolId}
                 onChange={(e) => setForm({ ...form, schoolId: e.target.value })}
+                required
               >
-                <option value="">All schools</option>
+                <option value="">-- Choose the student's school --</option>
                 {schools.map((s) => (
                   <option key={s.id} value={String(s.id)}>{s.name}</option>
                 ))}
@@ -261,7 +292,37 @@ export const BoardResultsPage = () => {
                 )}
               </select>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
-                That school's Admin and Parents will see this result. The school also needs the Board Results module switched on in its Modules.
+                The student's real school. It always shows under that school's own "My School Results" — this never changes who it belongs to.
+              </div>
+            </div>
+
+            <div className="form-group" style={{ margin: '0 0 1.25rem', maxWidth: '420px' }}>
+              <label className="form-label" htmlFor="board-result-share">Also share with</label>
+              <select
+                id="board-result-share"
+                className="form-select"
+                value={form.shareMode}
+                onChange={(e) => setForm({ ...form, shareMode: e.target.value })}
+              >
+                <option value="none">Not shared — only the owning school</option>
+                <option value="all">All schools</option>
+                <option value="one">One other school</option>
+              </select>
+              {form.shareMode === 'one' && (
+                <select
+                  className="form-select"
+                  style={{ marginTop: '0.5rem' }}
+                  value={form.sharedWithSchoolId}
+                  onChange={(e) => setForm({ ...form, sharedWithSchoolId: e.target.value })}
+                >
+                  <option value="">-- Choose the other school --</option>
+                  {schools.filter((s) => String(s.id) !== form.schoolId).map((s) => (
+                    <option key={s.id} value={String(s.id)}>{s.name}</option>
+                  ))}
+                </select>
+              )}
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
+                Shared schools see this under "Inter-School Achievers", clearly tagged with the owning school's name — never mixed into their own results or stats. Each school also needs the Board Results module switched on in its Modules.
               </div>
             </div>
 
@@ -468,16 +529,17 @@ export const BoardResultsPage = () => {
               <tr>
                 <th>S.No</th>
                 <th>Student Name</th>
-                <th>Shown to</th>
+                <th>Belongs to</th>
+                <th>Sharing</th>
                 <th>Total</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>Loading...</td></tr>
+                <tr><td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>Loading...</td></tr>
               ) : visibleResults.length === 0 ? (
-                <tr><td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
+                <tr><td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
                   {results.length === 0 ? 'No board results recorded yet.' : 'No results are shown to that school yet.'}
                 </td></tr>
               ) : (
@@ -500,8 +562,13 @@ export const BoardResultsPage = () => {
                       </div>
                     </td>
                     <td>
-                      <span className={r.schoolId === null || r.schoolId === undefined ? 'badge badge-secondary' : 'badge badge-primary'}>
+                      <span className={r.schoolId === null || r.schoolId === undefined ? 'badge badge-warning' : 'badge badge-primary'}>
                         {schoolLabel(r.schoolId)}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={r.sharedWithAll || r.sharedWithSchoolId ? 'badge badge-secondary' : ''} style={{ fontSize: '0.78rem' }}>
+                        {shareLabel(r)}
                       </span>
                     </td>
                     <td style={{ fontWeight: 700 }}>{r.totalMarks}</td>

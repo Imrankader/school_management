@@ -474,8 +474,7 @@ public class AcademicService {
                     .map(this::toBoardResultDTO)
                     .toList();
         }
-        // Results entered by Super Admin carry no school and are visible to every school.
-        return boardResultRepository.findBySchoolIdOrSchoolIdIsNullOrderByCreatedAtDesc(schoolId).stream()
+        return boardResultRepository.findVisibleToSchoolOrderByCreatedAtDesc(schoolId).stream()
                 .map(this::toBoardResultDTO)
                 .toList();
     }
@@ -489,6 +488,7 @@ public class AcademicService {
 
     @Transactional(transactionManager = "academicTransactionManager")
     public BoardResultDTO createBoardResult(BoardResultDTO dto, Long schoolId) {
+        requireBoardResultOwner(schoolId);
         BoardResult result = BoardResult.builder()
                 .studentId(dto.getStudentId())
                 .admissionNumber(dto.getAdmissionNumber())
@@ -504,6 +504,8 @@ public class AcademicService {
                 .schoolPhone(dto.getSchoolPhone())
                 .photo(dto.getPhoto())
                 .schoolId(schoolId)
+                .sharedWithAll(Boolean.TRUE.equals(dto.getSharedWithAll()))
+                .sharedWithSchoolId(dto.getSharedWithSchoolId())
                 .build();
         BoardResult saved = boardResultRepository.save(result);
         return toBoardResultDTO(saved);
@@ -521,18 +523,34 @@ public class AcademicService {
     }
 
     /**
-     * Super Admin's edit: finds the row by id alone and also sets which school sees it —
-     * dto.schoolId, where null means every school. Every other role goes through
-     * {@link #updateBoardResult}, which never changes a result's school.
+     * Super Admin's edit: finds the row by id alone and also sets its owner school
+     * (dto.schoolId — required, who the student actually belongs to) and cross-school sharing
+     * (dto.sharedWithAll / dto.sharedWithSchoolId — independent of ownership). Every other role
+     * goes through {@link #updateBoardResult}, which never changes either.
      */
     @Transactional(transactionManager = "academicTransactionManager")
     public BoardResultDTO updateBoardResultAsSuperAdmin(Long id, BoardResultDTO dto) {
+        requireBoardResultOwner(dto.getSchoolId());
         BoardResult existing = boardResultRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("BoardResult", "id", id));
         applyBoardResultFields(existing, dto);
         existing.setSchoolId(dto.getSchoolId());
+        existing.setSharedWithAll(Boolean.TRUE.equals(dto.getSharedWithAll()));
+        existing.setSharedWithSchoolId(dto.getSharedWithSchoolId());
         BoardResult saved = boardResultRepository.save(existing);
         return toBoardResultDTO(saved);
+    }
+
+    /**
+     * A Board Result has no linked student account, so its owner school can only be the one
+     * Super Admin explicitly names — there is no enrollment record to derive it from. Reject a
+     * missing owner outright rather than silently falling back to "every school", which is what
+     * let an inter-school share look like it belonged to the receiving school in the first place.
+     */
+    private static void requireBoardResultOwner(Long schoolId) {
+        if (schoolId == null) {
+            throw new BadRequestException("Please choose which school this student belongs to.");
+        }
     }
 
     private void applyBoardResultFields(BoardResult existing, BoardResultDTO dto) {
@@ -597,6 +615,8 @@ public class AcademicService {
         return BoardResultDTO.builder()
                 .id(result.getId())
                 .schoolId(result.getSchoolId())
+                .sharedWithAll(Boolean.TRUE.equals(result.getSharedWithAll()))
+                .sharedWithSchoolId(result.getSharedWithSchoolId())
                 .studentId(result.getStudentId())
                 .admissionNumber(result.getAdmissionNumber())
                 .studentName(result.getStudentName())

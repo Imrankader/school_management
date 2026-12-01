@@ -2,6 +2,8 @@ package com.school.academic.repository;
 
 import com.school.academic.entity.BoardResult;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -16,7 +18,14 @@ public interface BoardResultRepository extends JpaRepository<BoardResult, Long> 
 
     List<BoardResult> findBySchoolIdOrderByCreatedAtDesc(Long schoolId);
 
-    List<BoardResult> findBySchoolIdOrSchoolIdIsNullOrderByCreatedAtDesc(Long schoolId);
+    /**
+     * Everything an Admin/Teacher/Parent of this school may see: results this school owns, plus
+     * anything shared with it (to every school, to this school by name, or — legacy rows saved
+     * before ownership was tracked — results with no known owner at all).
+     */
+    @Query("SELECT b FROM BoardResult b WHERE b.schoolId = :schoolId OR b.schoolId IS NULL "
+            + "OR b.sharedWithAll = true OR b.sharedWithSchoolId = :schoolId ORDER BY b.createdAt DESC")
+    List<BoardResult> findVisibleToSchoolOrderByCreatedAtDesc(@Param("schoolId") Long schoolId);
 
     List<BoardResult> findByStudentIdAndSchoolIdOrderByCreatedAtDesc(Long studentId, Long schoolId);
 

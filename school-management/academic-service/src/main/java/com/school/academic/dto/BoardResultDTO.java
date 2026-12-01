@@ -17,9 +17,13 @@ public class BoardResultDTO {
 
     private Long id;
 
-    // Populated on every read, used by the Admin portal's read-only Board Results view and the
-    // Super Admin "pick a student" flow, which has no school picker of its own.
+    // The school this result's student actually belongs to. Required when Super Admin creates or
+    // edits a result; every other role's update leaves it untouched. Populated on every read.
     private Long schoolId;
+
+    // Cross-school sharing, set only by Super Admin; independent of (and never implied by) schoolId.
+    private Boolean sharedWithAll;
+    private Long sharedWithSchoolId;
 
     private Long studentId;
 

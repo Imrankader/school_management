@@ -594,7 +594,7 @@ export const TeacherDashboard = () => {
 
       {/* Tab: Board Results (read-only) */}
       {activeTab === 'board_results' && isEnabled('BOARD_RESULTS') && (
-        <BoardResultsView results={boardResults} loading={loadingBoardResults} />
+        <BoardResultsView results={boardResults} loading={loadingBoardResults} ownSchoolId={user?.schoolId} />
       )}
 
       {/* Tab: Daily Schedule (read-only; teacher sees schedules and gets STAFF notifications on changes) */}
