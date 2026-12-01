@@ -234,9 +234,9 @@ public class AttendanceController {
     }
 
     /**
-     * GET /api/attendance/leave/teacher — Teacher view:
-     * Only returns leave records belonging to students from the teacher's assigned class/section.
-     * Access restriction enforced on backend via JWT claims.
+     * GET /api/attendance/leave/teacher — Teacher view: every student's leave record at this
+     * school, not just the teacher's own assigned class — a teacher may need to know who is out
+     * even outside their own class. Access restriction enforced on backend via JWT claims.
      */
     @GetMapping("/leave/teacher")
     public ResponseEntity<ApiResponse<List<LeaveRecordDTO>>> getTeacherLeave(HttpServletRequest httpRequest) {
@@ -254,10 +254,7 @@ public class AttendanceController {
                     .body(ApiResponse.error("Only teachers and administrators can view class leave records"));
         }
 
-        String assignedClass = jwtDecoder.getAssignedClass(token);
-        String assignedSection = jwtDecoder.getAssignedSection(token);
-
-        List<LeaveRecordDTO> records = attendanceService.getTeacherLeaveRecords(assignedClass, assignedSection, jwtDecoder.getSchoolId(token));
+        List<LeaveRecordDTO> records = attendanceService.getTeacherLeaveRecords(null, null, jwtDecoder.getSchoolId(token));
         return ResponseEntity.ok(ApiResponse.success(records));
     }
 

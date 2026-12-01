@@ -196,7 +196,7 @@ export const TeacherLeavePage = () => {
                 <td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem 1.5rem' }}>
                   <FileText size={32} style={{ opacity: 0.35, display: 'block', margin: '0 auto 0.5rem' }} />
                   <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {hasFilter ? 'No leave records match your filters.' : 'No student leave records for your assigned class.'}
+                    {hasFilter ? 'No leave records match your filters.' : 'No student leave records for this school yet.'}
                   </div>
                   <div style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>
                     {hasFilter ? 'Try a different date or clear the filters.' : 'Leave submissions by parents will appear here automatically.'}
