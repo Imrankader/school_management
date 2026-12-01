@@ -31,7 +31,7 @@ export const SubscriptionPage = () => {
     try {
       setLoading(true);
       const res = await schoolService.listSchools();
-      setSchools(res.success && res.data ? res.data : []);
+      setSchools(res.success && res.data ? [...res.data].sort((a, b) => (a.name || '').localeCompare(b.name || '')) : []);
     } catch {
       addToast('Failed to load subscriptions', 'error');
     } finally {

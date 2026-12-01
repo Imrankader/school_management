@@ -4,23 +4,18 @@ import { useToast } from '../../context/ToastContext';
 import { useFeatureToggles } from '../../hooks/useFeatureToggles';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { toDisplayClassName } from '../../utils/academicClassOrder';
-import { FileText, Search, RefreshCw, AlertCircle } from 'lucide-react';
+import { FileText, Search, RefreshCw, AlertCircle, X } from 'lucide-react';
 
-/**
- * Teacher Portal — Leave Records Page
- * 
- * Displays student absence records submitted by parents for students belonging
- * to the teacher's assigned class/section.
- * 
- * Strict Read-Only:
- * - NO approve/reject workflow
- * - NO pending status
- * - Status is always RECORDED
- */
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const TeacherLeavePage = () => {
   const [leaveRecords, setLeaveRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterDate, setFilterDate] = useState(localToday());
   const { addToast } = useToast();
   const { isEnabled, loading: togglesLoading } = useFeatureToggles('TEACHER');
 
@@ -60,8 +55,10 @@ export const TeacherLeavePage = () => {
     }
   };
 
-  // Search filter supporting Student Name, Admission Number, Class, Section, Reason, Leave Date
   const filtered = leaveRecords.filter((r) => {
+    const ld = r.leaveDate || r.startDate || '';
+    if (filterDate && ld !== filterDate) return false;
+
     const term = searchTerm.toLowerCase().trim();
     if (!term) return true;
 
@@ -71,7 +68,6 @@ export const TeacherLeavePage = () => {
     const displayClass = toDisplayClassName(r.className || '').toLowerCase();
     const section = (r.section || '').toLowerCase();
     const reason = (r.reason || '').toLowerCase();
-    const leaveDate = (r.leaveDate || r.startDate || '').toLowerCase();
     const recordId = String(r.recordId || r.id || '');
 
     return (
@@ -81,10 +77,11 @@ export const TeacherLeavePage = () => {
       displayClass.includes(term) ||
       section.includes(term) ||
       reason.includes(term) ||
-      leaveDate.includes(term) ||
       recordId.includes(term)
     );
   });
+
+  const hasFilter = filterDate !== localToday() || searchTerm;
 
   if (!togglesLoading && !isEnabled('LEAVE')) {
     return (
@@ -131,34 +128,42 @@ export const TeacherLeavePage = () => {
         </div>
       </div>
 
-      {/* Search Toolbar */}
+      {/* Search & Date Toolbar */}
       <div
         className="card"
         style={{
           padding: '0.75rem 1rem',
           marginBottom: '1rem',
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'center',
           gap: '0.65rem',
         }}
       >
-        <Search size={15} style={{ color: 'var(--text-muted)' }} />
+        <Search size={15} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
         <input
           type="text"
           className="form-input"
           placeholder="Search by student name, admission number, class, section, or reason..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          style={{ flex: 1, border: 'none', padding: '0.25rem 0', boxShadow: 'none' }}
+          style={{ flex: 1, minWidth: '180px', border: 'none', padding: '0.25rem 0', boxShadow: 'none' }}
         />
-        {searchTerm && (
+        <input
+          type="date"
+          className="form-input"
+          value={filterDate}
+          onChange={(e) => setFilterDate(e.target.value)}
+          style={{ width: 'auto' }}
+          title="Filter by leave date"
+        />
+        {hasFilter && (
           <button
             type="button"
-            className="btn btn-sm btn-outline"
-            onClick={() => setSearchTerm('')}
-            style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem' }}
+            className="btn btn-secondary btn-sm"
+            onClick={() => { setFilterDate(localToday()); setSearchTerm(''); }}
           >
-            Clear
+            <X size={13} /> Reset
           </button>
         )}
       </div>
@@ -191,10 +196,10 @@ export const TeacherLeavePage = () => {
                 <td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem 1.5rem' }}>
                   <FileText size={32} style={{ opacity: 0.35, display: 'block', margin: '0 auto 0.5rem' }} />
                   <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {searchTerm ? 'No leave records match your search query.' : 'No student leave records for your assigned class.'}
+                    {hasFilter ? 'No leave records match your filters.' : 'No student leave records for your assigned class.'}
                   </div>
                   <div style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>
-                    {searchTerm ? 'Try adjusting your search criteria.' : 'Leave submissions by parents will appear here automatically.'}
+                    {hasFilter ? 'Try a different date or clear the filters.' : 'Leave submissions by parents will appear here automatically.'}
                   </div>
                 </td>
               </tr>
