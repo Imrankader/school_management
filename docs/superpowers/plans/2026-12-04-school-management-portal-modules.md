@@ -22,6 +22,13 @@ must be complete — this plan consumes `ManagementAccessGuard`, the 17 permissi
 constants on `ManagementPermission`, and `ManagementLayout.jsx`'s nav lookup table.
 
 ## Global Constraints
+- **Every `@SpringBootTest` integration test for this plan's controllers lives under
+  `school-management/school-app/src/test/java/com/school/<original package>/...`** and runs
+  via `mvn ... -pl school-app -am test -Dtest=...` — never under the owning service module's
+  own `src/test` tree. Same ruling as the foundation plan (see its Global Constraints and its
+  SDD ledger): only `school-app` has a Spring Boot entry point and the test starter dependency.
+  Main controller source code still lives in each module as the per-task Files blocks say —
+  only the test file's location and the `-pl` run target change.
 - Every controller method here calls `managementAccessGuard.requirePermission(KEY)` as its
   first line — no module page's data is fetched before that check passes.
 - `schoolId` passed to the wrapped service method comes from the `User` returned by the guard,
@@ -61,7 +68,7 @@ constants on `ManagementPermission`, and `ManagementLayout.jsx`'s nav lookup tab
 - Modify: `school-frontend/src/layouts/ManagementLayout.jsx` (nav lookup table: add Students →
   `/management/students`, permission key `MGMT_STUDENTS`)
 - Modify: `school-frontend/src/App.jsx` (add the route)
-- Test: `school-management/student-service/src/test/java/com/school/student/ManagementStudentsControllerTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/student/ManagementStudentsControllerTest.java`
 
 **Interfaces:**
 - Consumes: `ManagementAccessGuard` (foundation plan Task 4), `StudentService.searchStudents(
@@ -93,7 +100,7 @@ void rejectsWhenPermissionNotGranted() throws Exception {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl student-service -am test -Dtest=ManagementStudentsControllerTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementStudentsControllerTest`
 Expected: FAIL (class doesn't exist).
 
 - [ ] **Step 3: Implement the controller**
@@ -127,7 +134,7 @@ page or in the browser's network tab.
 
 ```bash
 git add school-management/student-service/src/main/java/com/school/student/controller/ManagementStudentsController.java \
-        school-management/student-service/src/test/java/com/school/student/ManagementStudentsControllerTest.java \
+        school-management/school-app/src/test/java/com/school/student/ManagementStudentsControllerTest.java \
         school-frontend/src/pages/management/ManagementStudentsPage.jsx \
         school-frontend/src/services/managementPortalService.js \
         school-frontend/src/layouts/ManagementLayout.jsx school-frontend/src/App.jsx
@@ -140,9 +147,11 @@ git commit -m "feat: management portal Students page"
 
 Same shape as Task 1. Differences only:
 
-- **Files:** `school-management/auth-service/.../controller/ManagementStaffController.java`;
-  `ManagementStaffPage.jsx`; test alongside `UserServiceTest`-equivalent location in
-  auth-service.
+- **Files:** `school-management/auth-service/src/main/java/com/school/auth/controller/
+  ManagementStaffController.java` (main source — stays in auth-service); `ManagementStaffPage.jsx`;
+  Test: `school-management/school-app/src/test/java/com/school/auth/
+  ManagementStaffControllerTest.java` (per this plan's Global Constraints — run with
+  `-pl school-app -am test -Dtest=ManagementStaffControllerTest`).
 - **Service call:** `UserService.getStaffUsers() -> List<UserSummaryDTO>` — this method
   resolves its school implicitly via `resolveCallerSchoolId()` reading the authenticated
   principal, so it is safe to call as-is once the controller has authenticated as the

@@ -21,6 +21,20 @@ JPA/Hibernate (`ddl-auto: validate`), PostgreSQL, React + Vite, existing JWT aut
 (the plan argues from this spec — read both)
 
 ## Global Constraints
+- **Every `@SpringBootTest` integration test lives under
+  `school-management/school-app/src/test/java/...`** (keeping the same package name as the
+  code under test — e.g. a test for `com.school.auth` code still declares `package
+  com.school.auth;`, it just physically sits under `school-app`'s test tree) and runs via
+  `mvn ... -pl school-app -am test -Dtest=...`. **Never** under the owning microservice
+  module's own `src/test` tree (`auth-service/src/test/...`, run with `-pl auth-service`).
+  Ruling made during Task 1 (see this plan's SDD ledger): `auth-service` has no
+  `spring-boot-starter-test` dependency and no Spring Boot entry point of its own — `school-app`
+  is the only module with a real `@SpringBootApplication` and the full module-scanning context.
+  This codebase's only two existing full-context tests already follow exactly this pattern
+  (`school-app/src/test/java/com/school/student/BulkUploadValidationTest.java` and
+  `StudentPromotionValidationTest.java`, both testing `student-service` code). Every task
+  below that names an `auth-service` test path/run command has already been corrected to this
+  rule.
 - Production runs Hibernate `ddl-auto: validate`. Every new column goes through
   `ModuleJpa.addColumnIfMissing(dataSource, table, column, type)`; every new table through
   `ModuleJpa.runIdempotentDdl(dataSource, sql)` — both called inside
@@ -63,7 +77,7 @@ JPA/Hibernate (`ddl-auto: validate`), PostgreSQL, React + Vite, existing JWT aut
 **Files:**
 - Modify: `school-management/school-common/src/main/java/com/school/common/enums/Role.java`
 - Modify: `school-management/auth-service/src/main/java/com/school/auth/config/RoleCheckConstraintRepairRunner.java:36`
-- Test: `school-management/auth-service/src/test/java/com/school/auth/RoleCheckConstraintTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/auth/RoleCheckConstraintTest.java`
 
 **Interfaces:**
 - Produces: `Role.SCHOOL_MANAGEMENT` (enum constant), usable by every later task.
@@ -89,7 +103,7 @@ class RoleCheckConstraintTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=RoleCheckConstraintTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=RoleCheckConstraintTest`
 Expected: FAIL — either a compile error (`SCHOOL_MANAGEMENT` doesn't exist yet) or, once the
 enum alone is added, a `DataIntegrityViolationException` from the `users_role_check` constraint.
 
@@ -108,7 +122,7 @@ Run: same command as Step 2. Expected: PASS.
 ```bash
 git add school-management/school-common/src/main/java/com/school/common/enums/Role.java \
         school-management/auth-service/src/main/java/com/school/auth/config/RoleCheckConstraintRepairRunner.java \
-        school-management/auth-service/src/test/java/com/school/auth/RoleCheckConstraintTest.java
+        school-management/school-app/src/test/java/com/school/auth/RoleCheckConstraintTest.java
 git commit -m "feat: add SCHOOL_MANAGEMENT role"
 ```
 
@@ -119,7 +133,7 @@ git commit -m "feat: add SCHOOL_MANAGEMENT role"
 **Files:**
 - Modify: `school-management/auth-service/src/main/java/com/school/auth/entity/User.java`
 - Modify: `school-management/school-app/src/main/java/com/school/app/persistence/AuthPersistenceConfig.java:28`
-- Test: `school-management/auth-service/src/test/java/com/school/auth/UserStatusColumnTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/auth/UserStatusColumnTest.java`
 
 **Interfaces:**
 - Produces: `User.getStatus()`/`setStatus(String)` (values `"ACTIVE"`, `"SUSPENDED"`,
@@ -149,7 +163,7 @@ class UserStatusColumnTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=UserStatusColumnTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=UserStatusColumnTest`
 Expected: FAIL (no `status`/`designation` field on `User` yet).
 
 - [ ] **Step 3: Implement**
@@ -171,7 +185,7 @@ Run: same command as Step 2. Expected: PASS.
 ```bash
 git add school-management/auth-service/src/main/java/com/school/auth/entity/User.java \
         school-management/school-app/src/main/java/com/school/app/persistence/AuthPersistenceConfig.java \
-        school-management/auth-service/src/test/java/com/school/auth/UserStatusColumnTest.java
+        school-management/school-app/src/test/java/com/school/auth/UserStatusColumnTest.java
 git commit -m "feat: add account status and designation to users"
 ```
 
@@ -183,7 +197,7 @@ git commit -m "feat: add account status and designation to users"
 - Create: `school-management/auth-service/src/main/java/com/school/auth/entity/ManagementPermission.java`
 - Create: `school-management/auth-service/src/main/java/com/school/auth/repository/ManagementPermissionRepository.java`
 - Modify: `school-management/school-app/src/main/java/com/school/app/persistence/AuthPersistenceConfig.java`
-- Test: `school-management/auth-service/src/test/java/com/school/auth/ManagementPermissionRepositoryTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/auth/ManagementPermissionRepositoryTest.java`
 
 **Interfaces:**
 - Produces: `ManagementPermission{id: Long, userId: Long, permissionKey: String, allowed: boolean}`;
@@ -219,7 +233,7 @@ class ManagementPermissionRepositoryTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementPermissionRepositoryTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementPermissionRepositoryTest`
 Expected: FAIL (class doesn't exist).
 
 - [ ] **Step 3: Implement**
@@ -247,7 +261,7 @@ Run: same command as Step 2. Expected: PASS.
 git add school-management/auth-service/src/main/java/com/school/auth/entity/ManagementPermission.java \
         school-management/auth-service/src/main/java/com/school/auth/repository/ManagementPermissionRepository.java \
         school-management/school-app/src/main/java/com/school/app/persistence/AuthPersistenceConfig.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementPermissionRepositoryTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementPermissionRepositoryTest.java
 git commit -m "feat: add management_permissions table"
 ```
 
@@ -257,7 +271,7 @@ git commit -m "feat: add management_permissions table"
 
 **Files:**
 - Create: `school-management/auth-service/src/main/java/com/school/auth/security/ManagementAccessGuard.java`
-- Test: `school-management/auth-service/src/test/java/com/school/auth/security/ManagementAccessGuardTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/auth/security/ManagementAccessGuardTest.java`
 
 **Interfaces:**
 - Consumes: `UserRepository.findByEmail(String)` (existing), `ManagementPermissionRepository`
@@ -334,7 +348,7 @@ class ManagementAccessGuardTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementAccessGuardTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementAccessGuardTest`
 Expected: FAIL (class doesn't exist).
 
 - [ ] **Step 3: Implement `ManagementAccessGuard`**
@@ -352,7 +366,7 @@ Run: same command as Step 2. Expected: PASS (all 4 test methods).
 
 ```bash
 git add school-management/auth-service/src/main/java/com/school/auth/security/ManagementAccessGuard.java \
-        school-management/auth-service/src/test/java/com/school/auth/security/ManagementAccessGuardTest.java
+        school-management/school-app/src/test/java/com/school/auth/security/ManagementAccessGuardTest.java
 git commit -m "feat: add ManagementAccessGuard for SCHOOL_MANAGEMENT role/status/permission checks"
 ```
 
@@ -367,7 +381,7 @@ git commit -m "feat: add ManagementAccessGuard for SCHOOL_MANAGEMENT role/status
 - Create: `school-management/auth-service/src/main/java/com/school/auth/controller/ManagementAccountController.java`
 - Modify: `school-management/school-app/src/main/java/com/school/app/security/PerimeterSecurityConfig.java`
   (add `.requestMatchers("/api/auth/management-accounts/**").hasRole("SUPER_ADMIN")`)
-- Test: `school-management/auth-service/src/test/java/com/school/auth/ManagementAccountServiceTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/auth/ManagementAccountServiceTest.java`
 
 **Interfaces:**
 - Consumes: `UserRepository`, `PasswordEncoder`, `AuditLogRepository` (all existing, same as
@@ -407,7 +421,7 @@ class ManagementAccountServiceTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementAccountServiceTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementAccountServiceTest`
 Expected: FAIL (classes don't exist).
 
 - [ ] **Step 3: Implement**
@@ -435,7 +449,7 @@ git add school-management/auth-service/src/main/java/com/school/auth/dto/CreateM
         school-management/auth-service/src/main/java/com/school/auth/service/ManagementAccountService.java \
         school-management/auth-service/src/main/java/com/school/auth/controller/ManagementAccountController.java \
         school-management/school-app/src/main/java/com/school/app/security/PerimeterSecurityConfig.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementAccountServiceTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementAccountServiceTest.java
 git commit -m "feat: Super Admin can create management accounts"
 ```
 
@@ -483,7 +497,7 @@ void suspendThenReactivateChangesStatus() {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementAccountServiceTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementAccountServiceTest`
 Expected: FAIL (methods don't exist).
 
 - [ ] **Step 3: Implement**
@@ -505,7 +519,7 @@ Run: same command as Step 2. Expected: PASS.
 ```bash
 git add school-management/auth-service/src/main/java/com/school/auth/service/ManagementAccountService.java \
         school-management/auth-service/src/main/java/com/school/auth/controller/ManagementAccountController.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementAccountServiceTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementAccountServiceTest.java
 git commit -m "feat: Super Admin can list and change status of management accounts"
 ```
 
@@ -554,7 +568,7 @@ void resetPasswordChangesHash() {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementAccountServiceTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementAccountServiceTest`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
@@ -575,7 +589,7 @@ Run: same command as Step 2. Expected: PASS.
 git add school-management/auth-service/src/main/java/com/school/auth/dto/UpdateManagementAccountRequest.java \
         school-management/auth-service/src/main/java/com/school/auth/service/ManagementAccountService.java \
         school-management/auth-service/src/main/java/com/school/auth/controller/ManagementAccountController.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementAccountServiceTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementAccountServiceTest.java
 git commit -m "feat: Super Admin can edit management accounts and reset their password"
 ```
 
@@ -628,7 +642,7 @@ void setPermissionsThenGetReflectsChange() {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementAccountServiceTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementAccountServiceTest`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
@@ -649,7 +663,7 @@ Run: same command as Step 2. Expected: PASS.
 git add school-management/auth-service/src/main/java/com/school/auth/dto/ManagementPermissionDTO.java \
         school-management/auth-service/src/main/java/com/school/auth/service/ManagementAccountService.java \
         school-management/auth-service/src/main/java/com/school/auth/controller/ManagementAccountController.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementAccountServiceTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementAccountServiceTest.java
 git commit -m "feat: Super Admin can read and update a management account's permissions"
 ```
 
@@ -784,7 +798,7 @@ git commit -m "feat: route SCHOOL_MANAGEMENT accounts to the management portal"
   (`name, designation, schoolId, schoolName, permissions: Map<String, Boolean>`)
 - Create: `school-management/auth-service/src/main/java/com/school/auth/controller/ManagementPortalController.java`
 - Modify: `PerimeterSecurityConfig.java` (`.requestMatchers("/api/management/**").hasRole("SCHOOL_MANAGEMENT")`)
-- Test: `school-management/auth-service/src/test/java/com/school/auth/ManagementPortalControllerTest.java`
+- Test: `school-management/school-app/src/test/java/com/school/auth/ManagementPortalControllerTest.java`
 
 **Interfaces:**
 - Consumes: `ManagementAccessGuard.requireActiveManagementAccount()` (Task 4), `UserRepository`,
@@ -810,7 +824,7 @@ void meRejectsNonManagementRole() throws Exception {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementPortalControllerTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementPortalControllerTest`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
@@ -831,7 +845,7 @@ Run: same command as Step 2. Expected: PASS.
 git add school-management/auth-service/src/main/java/com/school/auth/dto/ManagementProfileDTO.java \
         school-management/auth-service/src/main/java/com/school/auth/controller/ManagementPortalController.java \
         school-management/school-app/src/main/java/com/school/app/security/PerimeterSecurityConfig.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementPortalControllerTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementPortalControllerTest.java
 git commit -m "feat: GET /api/management/me returns profile and effective permissions"
 ```
 
@@ -878,7 +892,7 @@ void dashboardPopulatesStudentCountWhenGranted() throws Exception {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `mvn -o -q -f school-management/pom.xml -pl auth-service -am test -Dtest=ManagementPortalControllerTest`
+Run: `mvn -o -q -f school-management/pom.xml -pl school-app -am test -Dtest=ManagementPortalControllerTest`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
@@ -898,7 +912,7 @@ Run: same command as Step 2. Expected: PASS.
 ```bash
 git add school-management/auth-service/src/main/java/com/school/auth/dto/ManagementDashboardDTO.java \
         school-management/auth-service/src/main/java/com/school/auth/controller/ManagementPortalController.java \
-        school-management/auth-service/src/test/java/com/school/auth/ManagementPortalControllerTest.java
+        school-management/school-app/src/test/java/com/school/auth/ManagementPortalControllerTest.java
 git commit -m "feat: GET /api/management/dashboard aggregate endpoint"
 ```
 
