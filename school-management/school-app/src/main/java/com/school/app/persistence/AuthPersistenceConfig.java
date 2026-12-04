@@ -28,6 +28,10 @@ public class AuthPersistenceConfig {
         ModuleJpa.addColumnIfMissing(dataSource, "schools", "theme_color", "VARCHAR(7)");
         ModuleJpa.addColumnIfMissing(dataSource, "users", "status", "VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'");
         ModuleJpa.addColumnIfMissing(dataSource, "users", "designation", "VARCHAR(100)");
+        ModuleJpa.runIdempotentDdl(dataSource, "CREATE TABLE IF NOT EXISTS management_permissions (" +
+                "id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, permission_key VARCHAR(60) NOT NULL, " +
+                "allowed BOOLEAN NOT NULL DEFAULT false, " +
+                "CONSTRAINT uq_mgmt_perm_user_key UNIQUE (user_id, permission_key))");
         return dataSource;
     }
 
