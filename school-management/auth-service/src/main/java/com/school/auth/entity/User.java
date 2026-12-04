@@ -68,4 +68,18 @@ public class User {
      */
     @Column(name = "school_id")
     private Long schoolId;
+
+    /**
+     * Account status: "ACTIVE", "SUSPENDED" or "REVOKED". A plain String (not an enum) so it can be
+     * compared and stored without a converter.
+     */
+    @Column(nullable = false)
+    @Builder.Default
+    private String status = "ACTIVE";
+
+    /**
+     * Free-text job title / designation of the user (e.g. "Principal"). Optional.
+     */
+    @Column
+    private String designation;
 }

@@ -26,6 +26,8 @@ public class AuthPersistenceConfig {
         DataSource dataSource = ModuleJpa.dataSource(env, "auth");
         // School theme colour: an optional column that must exist before Hibernate validates the schema.
         ModuleJpa.addColumnIfMissing(dataSource, "schools", "theme_color", "VARCHAR(7)");
+        ModuleJpa.addColumnIfMissing(dataSource, "users", "status", "VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'");
+        ModuleJpa.addColumnIfMissing(dataSource, "users", "designation", "VARCHAR(100)");
         return dataSource;
     }
 
