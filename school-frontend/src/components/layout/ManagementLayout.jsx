@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import React, { Suspense, useEffect, useState } from 'react';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { managementPortalService } from '../../services/managementPortalService';
 import {
@@ -52,6 +52,7 @@ const NAV_ITEMS = [
 // any of that JS.
 export const ManagementLayout = () => {
   const { logout } = useAuth();
+  const location = useLocation();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -83,6 +84,13 @@ export const ManagementLayout = () => {
   const permissions = profile?.permissions || {};
   const visibleItems = NAV_ITEMS.filter((item) =>
     item.anyOf ? item.anyOf.some((key) => permissions[key] === true) : permissions[item.key] === true);
+
+  // /management is the Overview page. If the account was not given Overview but can see other
+  // sections, land on the first one it can open instead of an empty Overview.
+  const onIndexRoute = location.pathname.replace(/\/+$/, '') === '/management';
+  if (onIndexRoute && permissions.MGMT_OVERVIEW !== true && visibleItems.length > 0) {
+    return <Navigate to={visibleItems[0].path} replace />;
+  }
 
   return (
     <div className="app-shell">
@@ -160,7 +168,25 @@ export const ManagementLayout = () => {
           </div>
         </header>
         <main className="page-container">
-          <Outlet />
+          {visibleItems.length === 0 ? (
+            <div className="card" style={{ padding: '1.5rem', maxWidth: '36rem' }}>
+              <h1 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.5rem' }}>
+                No sections enabled yet
+              </h1>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', lineHeight: 1.6, margin: 0 }}>
+                Your account is active, but no pages or reports have been turned on for it. Please ask the
+                Super Admin to open Management Accounts, choose Permissions for your account, tick the sections
+                you should see and save.
+              </p>
+            </div>
+          ) : (
+            // Every management page is a lazy chunk. Without this boundary the first click on a
+            // menu item suspends with nothing to catch it and React crashes the whole page (the
+            // other portals get this boundary from AppLayout).
+            <Suspense fallback={<div className="page-loading" style={{ padding: '2rem', color: 'var(--text-muted)', fontSize: '0.875rem' }}>Loading...</div>}>
+              <Outlet />
+            </Suspense>
+          )}
         </main>
       </div>
     </div>

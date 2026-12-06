@@ -26,8 +26,9 @@ export const ManagementOverviewPage = () => {
         }
       })
       .catch(() => {
-        // MGMT_OVERVIEW not granted (403) or a transient failure -- dashboard stays null,
-        // which already renders as the no-sections-granted empty state below.
+        // MGMT_OVERVIEW not granted (403) or a transient failure -- dashboard stays null and no
+        // tiles render. (ManagementLayout redirects accounts without Overview to another page and
+        // shows the "no sections enabled" message to accounts with no permissions at all.)
       })
       .finally(() => {
         if (active) setLoading(false);
