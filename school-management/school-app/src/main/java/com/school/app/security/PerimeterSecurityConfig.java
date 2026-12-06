@@ -64,6 +64,7 @@ public class PerimeterSecurityConfig {
                     .requestMatchers("/api/auth/schools/me", "/api/auth/schools/me/modules").hasRole("ADMIN")
                     .requestMatchers("/api/auth/schools", "/api/auth/schools/**").hasRole("SUPER_ADMIN")
                     .requestMatchers("/api/auth/management-accounts/**").hasRole("SUPER_ADMIN")
+                    .requestMatchers("/api/management/**").hasRole("SCHOOL_MANAGEMENT")
                     .requestMatchers("/api/auth/vacancies", "/api/auth/vacancies/**").hasRole("ADMIN")
                     // school-wide "back up, then clear all data": the school Admin only (the controller also checks)
                     .requestMatchers("/api/school/**").hasRole("ADMIN")
