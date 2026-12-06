@@ -1,0 +1,18 @@
+import api from './api';
+
+// The School Management Portal's own API (Tasks 12-13) -- as opposed to
+// managementAccountService.js, which is the Super Admin's API for administering
+// SCHOOL_MANAGEMENT accounts. Same api-client + ApiResponse unwrapping convention as every
+// other service in this project: response.data is the full { success, message, data }
+// envelope, and callers check res.success && res.data before using res.data.
+export const managementPortalService = {
+  getMe: async () => {
+    const response = await api.get('/api/management/me');
+    return response.data;
+  },
+
+  getDashboard: async () => {
+    const response = await api.get('/api/management/dashboard');
+    return response.data;
+  },
+};

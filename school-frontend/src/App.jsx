@@ -61,6 +61,8 @@ const AddSchoolPage = lazyPage(() => import('./pages/superadmin/AddSchoolPage'),
 const SubscriptionPage = lazyPage(() => import('./pages/superadmin/SubscriptionPage'), 'SubscriptionPage');
 const GlobalLeaveReasonsPage = lazyPage(() => import('./pages/superadmin/GlobalLeaveReasonsPage'), 'GlobalLeaveReasonsPage');
 const ManagementAccountsPage = lazyPage(() => import('./pages/superadmin/ManagementAccountsPage'), 'ManagementAccountsPage');
+const ManagementLayout = lazyPage(() => import('./components/layout/ManagementLayout'), 'ManagementLayout');
+const ManagementOverviewPage = lazyPage(() => import('./pages/management/ManagementOverviewPage'), 'ManagementOverviewPage');
 
 // Index Landing Resolver
 const HomeRedirect = () => {
@@ -192,10 +194,12 @@ export const App = () => {
                 path="/management"
                 element={
                   <ProtectedRoute allowedRoles={['SCHOOL_MANAGEMENT']}>
-                    <div style={{ padding: '2rem' }}>Management Portal — Coming Soon</div>
+                    <ManagementLayout />
                   </ProtectedRoute>
                 }
-              />
+              >
+                <Route index element={<ManagementOverviewPage />} />
+              </Route>
 
               {/* Catch-all */}
               <Route path="*" element={<Navigate to="/" replace />} />
