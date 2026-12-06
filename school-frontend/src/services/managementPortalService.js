@@ -15,4 +15,9 @@ export const managementPortalService = {
     const response = await api.get('/api/management/dashboard');
     return response.data;
   },
+
+  getStudents: async (params) => {
+    const response = await api.get('/api/management/students', { params });
+    return response.data;
+  },
 };
