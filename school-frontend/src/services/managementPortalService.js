@@ -51,6 +51,16 @@ export const managementPortalService = {
     return response.data;
   },
 
+  getFinanceStudents: async (params) => {
+    const response = await api.get('/api/management/finance/students', { params });
+    return response.data;
+  },
+
+  getFinanceCollection: async (params) => {
+    const response = await api.get('/api/management/finance/collection', { params });
+    return response.data;
+  },
+
   getExams: async () => {
     const response = await api.get('/api/management/examinations');
     return response.data;

@@ -130,6 +130,46 @@ class ManagementFinanceControllerTest {
     }
 
     @Test
+    void collectionSummaryIsAnAggregateAndShowsWithoutSensitiveData() throws Exception {
+        seedManagerAndOnePayment("mgmt-finance-nosens@example.com", false);
+
+        mockMvc.perform(get("/api/management/finance/collection"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCollected").value(1234.0))
+                .andExpect(jsonPath("$.data.paymentCount").value(1))
+                .andExpect(jsonPath("$.data.byMethod").isArray());
+        // A range that excludes the payment collects nothing.
+        mockMvc.perform(get("/api/management/finance/collection")
+                        .param("fromDate", LocalDate.now().plusDays(1).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentCount").value(0));
+        // Reversed range is a 400.
+        mockMvc.perform(get("/api/management/finance/collection")
+                        .param("fromDate", "2026-12-05").param("toDate", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void studentFeeListReportsCountsAndHidesAmountsWithoutSensitiveData() throws Exception {
+        seedManagerAndOnePayment("mgmt-finance-nosens@example.com", false);
+        mockMvc.perform(get("/api/management/finance/students"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amountsVisible").value(false))
+                .andExpect(jsonPath("$.data.counts.paid").value(0))
+                .andExpect(jsonPath("$.data.rows").isArray());
+        mockMvc.perform(get("/api/management/finance/students").param("filter", "bogus"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void studentFeeListFlagsAmountsVisibleWithSensitiveData() throws Exception {
+        seedManagerAndOnePayment("mgmt-finance-sens@example.com", true);
+        mockMvc.perform(get("/api/management/finance/students").param("filter", "unpaid"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amountsVisible").value(true));
+    }
+
+    @Test
     void rejectsBothEndpointsWhenPermissionNotGranted() throws Exception {
         School school = schoolRepository.save(School.builder().name("MgmtFinanceSchool").build());
         User mgmt = userRepository.save(User.builder().name("Mgmt Finance No Role").email("mgmt-finance-norole@example.com")
@@ -139,6 +179,10 @@ class ManagementFinanceControllerTest {
         mockMvc.perform(get("/api/management/finance/summary"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/management/finance/payments"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/management/finance/students"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/management/finance/collection"))
                 .andExpect(status().isForbidden());
     }
 }
