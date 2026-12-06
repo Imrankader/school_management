@@ -65,4 +65,9 @@ export const managementPortalService = {
     const response = await api.get('/api/management/board-results');
     return response.data;
   },
+
+  getNotifications: async () => {
+    const response = await api.get('/api/management/notifications');
+    return response.data;
+  },
 };
