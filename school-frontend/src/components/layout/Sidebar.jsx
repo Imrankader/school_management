@@ -20,6 +20,7 @@ import {
   Building2,
   CalendarClock,
   Briefcase,
+  UserCog,
   Palette,
   ChevronDown,
   X
@@ -203,6 +204,14 @@ export const Sidebar = ({ isOpen, onClose }) => {
             >
               <GraduationCap size={18} />
               <span>Board Results</span>
+            </NavLink>
+            <NavLink
+              to="/super-admin/management-accounts"
+              onClick={handleLinkClick}
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+            >
+              <UserCog size={18} />
+              <span>Management Accounts</span>
             </NavLink>
           </>
         )}

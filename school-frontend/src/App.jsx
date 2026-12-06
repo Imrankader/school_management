@@ -60,6 +60,7 @@ const SuperAdminDashboard = lazyPage(() => import('./pages/superadmin/SuperAdmin
 const AddSchoolPage = lazyPage(() => import('./pages/superadmin/AddSchoolPage'), 'AddSchoolPage');
 const SubscriptionPage = lazyPage(() => import('./pages/superadmin/SubscriptionPage'), 'SubscriptionPage');
 const GlobalLeaveReasonsPage = lazyPage(() => import('./pages/superadmin/GlobalLeaveReasonsPage'), 'GlobalLeaveReasonsPage');
+const ManagementAccountsPage = lazyPage(() => import('./pages/superadmin/ManagementAccountsPage'), 'ManagementAccountsPage');
 
 // Index Landing Resolver
 const HomeRedirect = () => {
@@ -122,6 +123,7 @@ export const App = () => {
                 <Route path="subscription" element={<SubscriptionPage />} />
                 <Route path="leave-reasons" element={<GlobalLeaveReasonsPage />} />
                 <Route path="board-results" element={<BoardResultsPage />} />
+                <Route path="management-accounts" element={<ManagementAccountsPage />} />
               </Route>
 
               {/* Admin Protected Routes */}
