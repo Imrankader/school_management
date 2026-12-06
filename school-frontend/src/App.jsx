@@ -83,6 +83,7 @@ const HomeRedirect = () => {
   if (role === 'ADMIN' || role === 'ROLE_ADMIN') return <Navigate to="/admin" replace />;
   if (role === 'TEACHER' || role === 'ROLE_TEACHER') return <Navigate to="/teacher" replace />;
   if (role === 'PARENT' || role === 'ROLE_PARENT') return <Navigate to="/parent" replace />;
+  if (role === 'SCHOOL_MANAGEMENT' || role === 'ROLE_SCHOOL_MANAGEMENT') return <Navigate to="/management" replace />;
   return <Navigate to="/login" replace />;
 };
 
@@ -185,6 +186,16 @@ export const App = () => {
               >
                 <Route index element={<ParentDashboard />} />
               </Route>
+
+              {/* Management Portal Protected Routes */}
+              <Route
+                path="/management"
+                element={
+                  <ProtectedRoute allowedRoles={['SCHOOL_MANAGEMENT']}>
+                    <div style={{ padding: '2rem' }}>Management Portal — Coming Soon</div>
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Catch-all */}
               <Route path="*" element={<Navigate to="/" replace />} />
