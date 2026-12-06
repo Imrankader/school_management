@@ -68,6 +68,7 @@ const ManagementStaffPage = lazyPage(() => import('./pages/management/Management
 const ManagementAttendancePage = lazyPage(() => import('./pages/management/ManagementAttendancePage'), 'ManagementAttendancePage');
 const ManagementSchedulePage = lazyPage(() => import('./pages/management/ManagementSchedulePage'), 'ManagementSchedulePage');
 const ManagementFinancePage = lazyPage(() => import('./pages/management/ManagementFinancePage'), 'ManagementFinancePage');
+const ManagementExaminationsPage = lazyPage(() => import('./pages/management/ManagementExaminationsPage'), 'ManagementExaminationsPage');
 
 // Index Landing Resolver
 const HomeRedirect = () => {
@@ -209,6 +210,7 @@ export const App = () => {
                 <Route path="attendance" element={<ManagementAttendancePage />} />
                 <Route path="schedule" element={<ManagementSchedulePage />} />
                 <Route path="finance" element={<ManagementFinancePage />} />
+                <Route path="examinations" element={<ManagementExaminationsPage />} />
               </Route>
 
               {/* Catch-all */}
