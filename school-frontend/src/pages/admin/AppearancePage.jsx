@@ -211,7 +211,6 @@ export const AppearancePage = () => {
           <div
             style={{
               background: 'var(--bg-sidebar)',
-              backgroundImage: 'radial-gradient(130% 55% at 0% 0%, rgba(var(--glow-rgb), 0.2), transparent 62%)',
               padding: '1rem 0.75rem',
               display: 'flex',
               flexDirection: 'column',

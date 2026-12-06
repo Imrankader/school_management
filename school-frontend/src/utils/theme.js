@@ -93,6 +93,8 @@ export const buildThemeVars = (hex) => {
   const inkSat = clamp(s * 0.75, 0, 60);
   return {
     '--primary': rgbToHex(primary),
+    // flat colour for the sidebar, dashboard hero and login panel: exactly the (contrast-safe) pick
+    '--brand-solid': rgbToHex(primary),
     '--primary-hover': rgbToHex(hslToRgb(h, s * 0.85, clamp(pl - 8, 5, 100))),
     '--primary-deep': rgbToHex(hslToRgb(h, s * 0.75, clamp(pl - 17, 4, 100))),
     '--primary-bright': rgbToHex(bright),
