@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { managementAccountService } from '../../services/managementAccountService';
 import { schoolService } from '../../services/schoolService';
 import { useToast } from '../../context/ToastContext';
@@ -102,6 +102,10 @@ export const ManagementAccountsPage = () => {
   const [permissionsForm, setPermissionsForm] = useState({});
   const [loadingPermissions, setLoadingPermissions] = useState(false);
   const [savingPermissions, setSavingPermissions] = useState(false);
+  // Tracks which account's permissions fetch is the most recently requested one, so a slow
+  // response for an account the panel has since moved on from can't overwrite the form with
+  // stale cross-account data (see handleOpenPermissions).
+  const permissionsRequestIdRef = useRef(null);
 
   const { addToast } = useToast();
 
@@ -247,11 +251,17 @@ export const ManagementAccountsPage = () => {
   };
 
   const handleOpenPermissions = async (account) => {
+    // Captured so this request can recognize later, when its promise settles, whether the
+    // panel has since moved on to a different account (closed-then-reopened-for-B) — in which
+    // case its result is stale and must be discarded rather than applied over B's state.
+    const requestId = account.id;
+    permissionsRequestIdRef.current = requestId;
     setPermissionsAccount(account);
     setPermissionsForm({});
     setLoadingPermissions(true);
     try {
       const res = await managementAccountService.getPermissions(account.id);
+      if (permissionsRequestIdRef.current !== requestId) return; // superseded by a newer open
       const granted = res.success && res.data ? res.data : [];
       const nextForm = {};
       ALL_PERMISSION_KEYS.forEach((key) => {
@@ -260,10 +270,13 @@ export const ManagementAccountsPage = () => {
       });
       setPermissionsForm(nextForm);
     } catch (err) {
+      if (permissionsRequestIdRef.current !== requestId) return; // superseded by a newer open
       addToast(err.response?.data?.message || 'Failed to load permissions', 'error');
       setPermissionsAccount(null);
     } finally {
-      setLoadingPermissions(false);
+      if (permissionsRequestIdRef.current === requestId) {
+        setLoadingPermissions(false);
+      }
     }
   };
 
