@@ -70,4 +70,9 @@ export const managementPortalService = {
     const response = await api.get('/api/management/notifications');
     return response.data;
   },
+
+  getSubscription: async () => {
+    const response = await api.get('/api/management/subscription');
+    return response.data;
+  },
 };
