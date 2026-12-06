@@ -7,14 +7,20 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import java.util.function.Supplier;
 
 /**
  * The security perimeter. This replaces the API gateway's JWT filter AND the auth service's own chain.
@@ -70,13 +76,31 @@ public class PerimeterSecurityConfig {
                     .requestMatchers("/api/school/**").hasRole("ADMIN")
                     // ------------------------------------------------------------------------------------------
                     .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                    .anyRequest().authenticated()
+                    // SCHOOL_MANAGEMENT is confined to /api/management/** (and the theme GET, above) --
+                    // every other role just needs to be authenticated, same as before this role existed.
+                    .anyRequest().access(PerimeterSecurityConfig::authenticatedAndNotConfinedToManagement)
             )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             // one Authorization header only: see SingleAuthorizationHeaderFilter
             .addFilterBefore(new SingleAuthorizationHeaderFilter(), JwtAuthFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * The catch-all's authorization rule: authenticated (a real token, not an anonymous principal) and not a
+     * SCHOOL_MANAGEMENT account -- that role only ever reaches this far for a path no earlier, more specific
+     * matcher above claimed, i.e. every business module's own API. Confining it here (an allow-list via
+     * exclusion) rather than deny-listing every business module's path prefix means a brand-new module never
+     * needs its own SCHOOL_MANAGEMENT carve-out to stay excluded.
+     */
+    private static AuthorizationDecision authenticatedAndNotConfinedToManagement(
+            Supplier<Authentication> authentication, RequestAuthorizationContext context) {
+        Authentication auth = authentication.get();
+        boolean authenticated = auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
+        boolean isManagementAccount = authenticated && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_SCHOOL_MANAGEMENT".equals(a.getAuthority()));
+        return new AuthorizationDecision(authenticated && !isManagementAccount);
     }
 
     /**

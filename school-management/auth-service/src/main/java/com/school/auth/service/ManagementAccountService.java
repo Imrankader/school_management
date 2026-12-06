@@ -96,6 +96,10 @@ public class ManagementAccountService {
      * convention used elsewhere.
      */
     public ManagementAccountDTO create(CreateManagementAccountRequest request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new BadRequestException("A user with this email already exists.");
+        }
+
         String designation = "Other".equals(request.getDesignation())
                 ? request.getCustomDesignation()
                 : request.getDesignation();
@@ -152,6 +156,9 @@ public class ManagementAccountService {
         if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
             throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
         }
+        if ("REVOKED".equals(user.getStatus())) {
+            throw new BadRequestException("A revoked account cannot be reactivated or suspended.");
+        }
 
         user.setStatus(newStatus);
         User saved = userRepository.save(user);
@@ -185,6 +192,9 @@ public class ManagementAccountService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
         if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
             throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
+        }
+        if (!user.getEmail().equalsIgnoreCase(request.getEmail()) && userRepository.existsByEmail(request.getEmail())) {
+            throw new BadRequestException("A user with this email already exists.");
         }
 
         String designation = "Other".equals(request.getDesignation())

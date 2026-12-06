@@ -25,6 +25,10 @@ export const ManagementOverviewPage = () => {
           setDashboard(res.data);
         }
       })
+      .catch(() => {
+        // MGMT_OVERVIEW not granted (403) or a transient failure -- dashboard stays null,
+        // which already renders as the no-sections-granted empty state below.
+      })
       .finally(() => {
         if (active) setLoading(false);
       });

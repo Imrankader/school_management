@@ -233,6 +233,9 @@ public class UserService {
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new BadRequestException("Invalid email or password");
         }
+        if (!"ACTIVE".equals(user.getStatus())) {
+            throw new BadRequestException("This account is not active.");
+        }
         assertSchoolSubscriptionActive(user.getSchoolId());
 
         log.info("User logged in: {}", user.getEmail());
@@ -385,6 +388,9 @@ public class UserService {
         }
         User user = userRepository.findByIdAndSchoolId(userId, resolveCallerSchoolId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (user.getRole() == Role.SCHOOL_MANAGEMENT) {
+            throw new BadRequestException("Use the Super Admin management account tools for this account.");
+        }
         user.setPassword(passwordEncoder.encode(newPassword.trim()));
         userRepository.save(user);
         log.info("Admin reset password for user id: {} ({})", userId, user.getEmail());

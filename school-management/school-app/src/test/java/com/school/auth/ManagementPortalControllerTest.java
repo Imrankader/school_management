@@ -106,11 +106,25 @@ class ManagementPortalControllerTest {
     }
 
     @Test
+    void dashboardRejectsWithoutOverviewPermission() throws Exception {
+        School school = schoolRepository.save(School.builder().name("MgmtDashTestSchool").build());
+        User mgmt = userRepository.save(User.builder().name("Mgmt Dash").email("mgmt-dash@example.com")
+                .password("x").role(Role.SCHOOL_MANAGEMENT).status("ACTIVE")
+                .schoolId(school.getId()).designation("Owner").build());
+        loginAs(mgmt.getEmail());
+
+        mockMvc.perform(get("/api/management/dashboard"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void dashboardOmitsFieldsForUngrantedModules() throws Exception {
         School school = schoolRepository.save(School.builder().name("MgmtDashTestSchool").build());
         User mgmt = userRepository.save(User.builder().name("Mgmt Dash").email("mgmt-dash@example.com")
                 .password("x").role(Role.SCHOOL_MANAGEMENT).status("ACTIVE")
                 .schoolId(school.getId()).designation("Owner").build());
+        permissionRepository.save(ManagementPermission.builder()
+                .userId(mgmt.getId()).permissionKey(ManagementPermission.MGMT_OVERVIEW).allowed(true).build());
         loginAs(mgmt.getEmail());
 
         mockMvc.perform(get("/api/management/dashboard"))
@@ -129,6 +143,8 @@ class ManagementPortalControllerTest {
         User mgmt = userRepository.save(User.builder().name("Mgmt Dash Granted").email("mgmt-dash-granted@example.com")
                 .password("x").role(Role.SCHOOL_MANAGEMENT).status("ACTIVE")
                 .schoolId(school.getId()).designation("Owner").build());
+        permissionRepository.save(ManagementPermission.builder()
+                .userId(mgmt.getId()).permissionKey(ManagementPermission.MGMT_OVERVIEW).allowed(true).build());
         permissionRepository.save(ManagementPermission.builder()
                 .userId(mgmt.getId()).permissionKey(ManagementPermission.MGMT_STUDENTS).allowed(true).build());
         studentRepository.save(Student.builder()

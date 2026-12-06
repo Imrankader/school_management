@@ -77,6 +77,7 @@ public class ManagementPortalController {
 
     @GetMapping("/dashboard")
     public ResponseEntity<ApiResponse<ManagementDashboardDTO>> dashboard() {
+        guard.requirePermission(ManagementPermission.MGMT_OVERVIEW);
         User user = guard.requireActiveManagementAccount();
         Long schoolId = user.getSchoolId();
         LocalDate today = LocalDate.now();

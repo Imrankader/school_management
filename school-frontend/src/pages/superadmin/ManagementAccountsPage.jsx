@@ -405,12 +405,12 @@ export const ManagementAccountsPage = () => {
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleOpenPermissions(a)}>
                         <ShieldCheck size={13} /> Permissions
                       </button>
-                      {a.status !== 'ACTIVE' && (
+                      {a.status === 'SUSPENDED' && (
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleSetStatus(a, 'ACTIVE')}>
                           <PlayCircle size={13} /> Reactivate
                         </button>
                       )}
-                      {a.status !== 'SUSPENDED' && (
+                      {a.status === 'ACTIVE' && (
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleSetStatus(a, 'SUSPENDED')}>
                           <PauseCircle size={13} /> Suspend
                         </button>
@@ -420,7 +420,11 @@ export const ManagementAccountsPage = () => {
                           type="button"
                           className="btn btn-secondary btn-sm"
                           style={{ color: '#ef4444' }}
-                          onClick={() => handleSetStatus(a, 'REVOKED')}
+                          onClick={() => {
+                            if (window.confirm(`Revoke ${a.name}'s account? This is permanent and cannot be undone.`)) {
+                              handleSetStatus(a, 'REVOKED');
+                            }
+                          }}
                         >
                           <Ban size={13} /> Revoke
                         </button>
