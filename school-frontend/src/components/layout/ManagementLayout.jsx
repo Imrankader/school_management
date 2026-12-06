@@ -12,13 +12,22 @@ import {
   Award,
   GraduationCap,
   Bell,
+  Download,
   LogOut,
 } from 'lucide-react';
 
-// One entry per MGMT_* module permission key (the 10 nav-worthy keys -- the 6 REPORT_*/
-// SENSITIVE_DATA keys gate report-centre data, not sidebar links, and aren't listed here).
-// A static lookup table rather than a loop over raw strings, so the permission key, nav label,
-// icon, and route all live together in one place.
+const REPORT_KEYS = [
+  'REPORT_STUDENTS',
+  'REPORT_STAFF',
+  'REPORT_ATTENDANCE',
+  'REPORT_FINANCE',
+  'REPORT_EXAMINATIONS',
+  'REPORT_BOARD_RESULTS',
+];
+
+// One entry per MGMT_* module permission key, plus the Report Centre (visible when any REPORT_*
+// key is granted; SENSITIVE_DATA gates columns, not a link). A static lookup table rather than a
+// loop over raw strings, so the permission key, nav label, icon, and route all live together.
 const NAV_ITEMS = [
   { key: 'MGMT_OVERVIEW', label: 'Overview', path: '/management', icon: LayoutDashboard },
   { key: 'MGMT_STUDENTS', label: 'Students', path: '/management/students', icon: Users },
@@ -30,6 +39,9 @@ const NAV_ITEMS = [
   { key: 'MGMT_BOARD_RESULTS', label: 'Board Results', path: '/management/board-results', icon: GraduationCap },
   { key: 'MGMT_NOTIFICATIONS', label: 'Notifications', path: '/management/notifications', icon: Bell },
   { key: 'MGMT_SUBSCRIPTION', label: 'Subscription', path: '/management/subscription', icon: CalendarClock },
+  // The one entry that isn't a 1:1 permission match: the Report Centre shows up when ANY report
+  // key is granted, and the page itself then lists only the permitted reports.
+  { key: 'REPORT_CENTRE', anyOf: REPORT_KEYS, label: 'Report Centre', path: '/management/reports', icon: Download },
 ];
 
 // The management portal's own layout shell: a flat, short nav list for the read-only
@@ -69,7 +81,8 @@ export const ManagementLayout = () => {
   }
 
   const permissions = profile?.permissions || {};
-  const visibleItems = NAV_ITEMS.filter((item) => permissions[item.key] === true);
+  const visibleItems = NAV_ITEMS.filter((item) =>
+    item.anyOf ? item.anyOf.some((key) => permissions[key] === true) : permissions[item.key] === true);
 
   return (
     <div className="app-shell">

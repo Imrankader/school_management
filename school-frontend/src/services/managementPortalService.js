@@ -75,4 +75,24 @@ export const managementPortalService = {
     const response = await api.get('/api/management/subscription');
     return response.data;
   },
+
+  // Report Centre: fetches the PDF/Excel as a blob and hands it to the browser as a file save.
+  // Empty filter values are dropped so the server sees only filters the user actually set.
+  downloadReport: async (reportType, format, filters = {}) => {
+    const params = { format };
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params[key] = value;
+    });
+    const response = await api.get(`/api/management/reports/${reportType}`, { params, responseType: 'blob' });
+    const extension = format === 'pdf' ? 'pdf' : 'xlsx';
+    const filename = `${reportType}-${format}-${new Date().toISOString().slice(0, 10)}.${extension}`;
+    const url = window.URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };
