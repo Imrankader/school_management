@@ -31,10 +31,23 @@ public class ManagementStudentsController {
 
     private final ManagementAccessGuard guard;
     private final StudentService studentService;
+    private final ManagementSensitiveData sensitiveData;
 
-    public ManagementStudentsController(ManagementAccessGuard guard, StudentService studentService) {
+    public ManagementStudentsController(ManagementAccessGuard guard, StudentService studentService,
+                                        ManagementSensitiveData sensitiveData) {
         this.guard = guard;
         this.studentService = studentService;
+        this.sensitiveData = sensitiveData;
+    }
+
+    /** Phone numbers and the home address are SENSITIVE_DATA; everything else on the page stays visible. */
+    static void maskContactDetails(StudentDTO student) {
+        student.setContactNumber(null);
+        student.setFatherMobileNumber(null);
+        student.setMotherMobileNumber(null);
+        student.setGuardianMobileNumber(null);
+        student.setPhoneNumber(null);
+        student.setAddress(null);
     }
 
     /** Same response shape as the existing Admin students endpoint (StudentController#searchStudents),
@@ -54,6 +67,14 @@ public class ManagementStudentsController {
         PageRequest pageable = PageRequest.of(page - 1, pageSize, Sort.by("name").ascending());
         Page<StudentDTO> result = studentService.searchStudents(
                 search, className, status, section, pageable, user.getSchoolId());
+
+        if (sensitiveData.isGranted(user)) {
+            if (!result.isEmpty()) {
+                sensitiveData.logView(user, "Students list: contact numbers and addresses");
+            }
+        } else {
+            result.getContent().forEach(ManagementStudentsController::maskContactDetails);
+        }
 
         Map<String, Object> pagination = new HashMap<>();
         pagination.put("page", page);

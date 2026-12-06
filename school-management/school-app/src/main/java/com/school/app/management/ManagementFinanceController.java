@@ -29,10 +29,13 @@ public class ManagementFinanceController {
 
     private final ManagementAccessGuard guard;
     private final FeeService feeService;
+    private final ManagementSensitiveData sensitiveData;
 
-    public ManagementFinanceController(ManagementAccessGuard guard, FeeService feeService) {
+    public ManagementFinanceController(ManagementAccessGuard guard, FeeService feeService,
+                                       ManagementSensitiveData sensitiveData) {
         this.guard = guard;
         this.feeService = feeService;
+        this.sensitiveData = sensitiveData;
     }
 
     @GetMapping("/summary")
@@ -49,7 +52,16 @@ public class ManagementFinanceController {
             @RequestParam(value = "toDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
         guard.requirePermission(ManagementPermission.MGMT_FINANCE);
         User user = guard.requireActiveManagementAccount();
-        return ResponseEntity.ok(ApiResponse.success(
-                feeService.getRecentPayments(limit, fromDate, toDate, user.getSchoolId())));
+        List<RecentPaymentDTO> payments = feeService.getRecentPayments(limit, fromDate, toDate, user.getSchoolId());
+        // The class-level summary above is an aggregate and always shows; an individual payment's
+        // amount is SENSITIVE_DATA.
+        if (sensitiveData.isGranted(user)) {
+            if (!payments.isEmpty()) {
+                sensitiveData.logView(user, "Finance payments: individual payment amounts");
+            }
+        } else {
+            payments.forEach(p -> p.setAmountPaid(null));
+        }
+        return ResponseEntity.ok(ApiResponse.success(payments));
     }
 }
