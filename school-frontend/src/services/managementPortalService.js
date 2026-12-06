@@ -40,4 +40,14 @@ export const managementPortalService = {
     const response = await api.get('/api/management/schedule', { params });
     return response.data;
   },
+
+  getFinanceSummary: async () => {
+    const response = await api.get('/api/management/finance/summary');
+    return response.data;
+  },
+
+  getFinancePayments: async (params) => {
+    const response = await api.get('/api/management/finance/payments', { params });
+    return response.data;
+  },
 };
