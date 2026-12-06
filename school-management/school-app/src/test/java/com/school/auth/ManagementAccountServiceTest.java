@@ -2,10 +2,13 @@ package com.school.auth;
 
 import com.school.auth.dto.CreateManagementAccountRequest;
 import com.school.auth.dto.ManagementAccountDTO;
+import com.school.auth.dto.ManagementPermissionDTO;
 import com.school.auth.dto.UpdateManagementAccountRequest;
+import com.school.auth.entity.ManagementPermission;
 import com.school.auth.entity.School;
 import com.school.auth.entity.User;
 import com.school.auth.repository.AuditLogRepository;
+import com.school.auth.repository.ManagementPermissionRepository;
 import com.school.auth.repository.SchoolRepository;
 import com.school.auth.repository.UserRepository;
 import com.school.auth.service.ManagementAccountService;
@@ -27,6 +30,7 @@ class ManagementAccountServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired SchoolRepository schoolRepository;
     @Autowired AuditLogRepository auditLogRepository;
+    @Autowired ManagementPermissionRepository permissionRepository;
 
     @BeforeEach
     void removeLeftoverRows() {
@@ -38,13 +42,21 @@ class ManagementAccountServiceTest {
         // finds and removes it regardless of which email it currently holds.
         List<String> targetEmails = List.of("jane-owner-test@example.com", "list-a1@example.com",
                 "list-b1@example.com", "status-transition@example.com", "edit-revoked@example.com",
-                "edit-revoked-new@example.com", "reset-pw@example.com");
+                "edit-revoked-new@example.com", "reset-pw@example.com", "perm-get@example.com",
+                "perm-set@example.com");
         auditLogRepository.findAll().stream()
                 .filter(a -> a.getTargetEmail() != null && targetEmails.contains(a.getTargetEmail()))
                 .forEach(auditLogRepository::delete);
+        // ManagementPermission rows reference user_id (no DB-level FK, but clean up before the
+        // User row anyway for hygiene) for the two accounts this task's tests create.
+        List.of("perm-get@example.com", "perm-set@example.com").forEach(email ->
+                userRepository.findByEmail(email).ifPresent(user ->
+                        permissionRepository.findByUserId(user.getId())
+                                .forEach(permissionRepository::delete)));
         targetEmails.forEach(email -> userRepository.findByEmail(email).ifPresent(userRepository::delete));
         List<String> schoolNames = List.of("CreateMgmtTestSchool", "ListTestA", "ListTestB",
-                "StatusTransitionTestSchool", "EditRevokedTestSchool", "ResetPwTestSchool");
+                "StatusTransitionTestSchool", "EditRevokedTestSchool", "ResetPwTestSchool",
+                "PermGetTestSchool", "PermSetTestSchool");
         schoolRepository.findAll().stream()
                 .filter(s -> s.getName() != null && schoolNames.contains(s.getName()))
                 .forEach(schoolRepository::delete);
@@ -107,5 +119,29 @@ class ManagementAccountServiceTest {
         service.resetPassword(created.getId(), "newpw123");
         String newHash = userRepository.findByEmail("reset-pw@example.com").orElseThrow().getPassword();
         assertThat(newHash).isNotEqualTo(oldHash);
+    }
+
+    @Test
+    void getPermissionsReturnsAllKeysDefaultingToFalse() {
+        School school = schoolRepository.save(School.builder().name("PermGetTestSchool").build());
+        ManagementAccountDTO created = service.create(new CreateManagementAccountRequest(
+                "PermGet", "perm-get@example.com", "pw", school.getId(), "Owner", null));
+        List<ManagementPermissionDTO> perms = service.getPermissions(created.getId());
+        assertThat(perms).hasSize(17);
+        assertThat(perms).allMatch(p -> !p.isAllowed());
+    }
+
+    @Test
+    void setPermissionsThenGetReflectsChange() {
+        School school = schoolRepository.save(School.builder().name("PermSetTestSchool").build());
+        ManagementAccountDTO created = service.create(new CreateManagementAccountRequest(
+                "PermSet", "perm-set@example.com", "pw", school.getId(), "Owner", null));
+        service.setPermissions(created.getId(), List.of(
+                new ManagementPermissionDTO(ManagementPermission.MGMT_STUDENTS, true)));
+        List<ManagementPermissionDTO> perms = service.getPermissions(created.getId());
+        assertThat(perms).filteredOn(p -> p.getPermissionKey().equals(ManagementPermission.MGMT_STUDENTS))
+                .extracting(ManagementPermissionDTO::isAllowed).containsExactly(true);
+        assertThat(perms).filteredOn(p -> p.getPermissionKey().equals(ManagementPermission.MGMT_STAFF))
+                .extracting(ManagementPermissionDTO::isAllowed).containsExactly(false);
     }
 }

@@ -2,6 +2,7 @@ package com.school.auth.controller;
 
 import com.school.auth.dto.CreateManagementAccountRequest;
 import com.school.auth.dto.ManagementAccountDTO;
+import com.school.auth.dto.ManagementPermissionDTO;
 import com.school.auth.dto.UpdateManagementAccountRequest;
 import com.school.auth.service.ManagementAccountService;
 import com.school.common.dto.ApiResponse;
@@ -68,5 +69,18 @@ public class ManagementAccountController {
             @PathVariable("id") Long id, @RequestBody Map<String, String> body) {
         managementAccountService.resetPassword(id, body.get("newPassword"));
         return ResponseEntity.ok(ApiResponse.success("Password reset", null));
+    }
+
+    @GetMapping("/{id}/permissions")
+    public ResponseEntity<ApiResponse<List<ManagementPermissionDTO>>> getPermissions(
+            @PathVariable("id") Long id) {
+        return ResponseEntity.ok(ApiResponse.success(managementAccountService.getPermissions(id)));
+    }
+
+    @PutMapping("/{id}/permissions")
+    public ResponseEntity<ApiResponse<Void>> setPermissions(
+            @PathVariable("id") Long id, @RequestBody List<ManagementPermissionDTO> permissions) {
+        managementAccountService.setPermissions(id, permissions);
+        return ResponseEntity.ok(ApiResponse.success("Permissions updated", null));
     }
 }

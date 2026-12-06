@@ -2,11 +2,14 @@ package com.school.auth.service;
 
 import com.school.auth.dto.CreateManagementAccountRequest;
 import com.school.auth.dto.ManagementAccountDTO;
+import com.school.auth.dto.ManagementPermissionDTO;
 import com.school.auth.dto.UpdateManagementAccountRequest;
 import com.school.auth.entity.AuditLogEntry;
+import com.school.auth.entity.ManagementPermission;
 import com.school.auth.entity.School;
 import com.school.auth.entity.User;
 import com.school.auth.repository.AuditLogRepository;
+import com.school.auth.repository.ManagementPermissionRepository;
 import com.school.auth.repository.SchoolRepository;
 import com.school.auth.repository.UserRepository;
 import com.school.common.enums.Role;
@@ -35,8 +38,29 @@ public class ManagementAccountService {
     private final PasswordEncoder passwordEncoder;
     private final AuditLogRepository auditLogRepository;
     private final SchoolRepository schoolRepository;
+    private final ManagementPermissionRepository permissionRepository;
 
     private static final Set<String> VALID_STATUSES = Set.of("ACTIVE", "SUSPENDED", "REVOKED");
+
+    /** All 17 permission keys a SCHOOL_MANAGEMENT account can be granted (Task 3). */
+    private static final List<String> ALL_PERMISSION_KEYS = List.of(
+            ManagementPermission.MGMT_OVERVIEW,
+            ManagementPermission.MGMT_STUDENTS,
+            ManagementPermission.MGMT_STAFF,
+            ManagementPermission.MGMT_ATTENDANCE,
+            ManagementPermission.MGMT_SCHEDULE,
+            ManagementPermission.MGMT_FINANCE,
+            ManagementPermission.MGMT_EXAMINATIONS,
+            ManagementPermission.MGMT_BOARD_RESULTS,
+            ManagementPermission.MGMT_NOTIFICATIONS,
+            ManagementPermission.MGMT_SUBSCRIPTION,
+            ManagementPermission.REPORT_STUDENTS,
+            ManagementPermission.REPORT_STAFF,
+            ManagementPermission.REPORT_ATTENDANCE,
+            ManagementPermission.REPORT_FINANCE,
+            ManagementPermission.REPORT_EXAMINATIONS,
+            ManagementPermission.REPORT_BOARD_RESULTS,
+            ManagementPermission.SENSITIVE_DATA);
 
     /** The email of whoever's JWT is driving the current request, or "system" outside a request. */
     private String currentActorEmail() {
@@ -206,6 +230,66 @@ public class ManagementAccountService {
                 .details("password reset")
                 .createdAt(LocalDateTime.now())
                 .schoolId(saved.getSchoolId())
+                .build());
+    }
+
+    /**
+     * Super Admin reads a SCHOOL_MANAGEMENT account's permissions. Always returns exactly one
+     * DTO per one of the 17 keys (Task 3), defaulting {@code allowed = false} for any key with
+     * no stored row — never omits a key.
+     */
+    public List<ManagementPermissionDTO> getPermissions(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
+            throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
+        }
+
+        return ALL_PERMISSION_KEYS.stream()
+                .map(key -> ManagementPermissionDTO.builder()
+                        .permissionKey(key)
+                        .allowed(permissionRepository.findByUserIdAndPermissionKey(userId, key)
+                                .map(ManagementPermission::isAllowed)
+                                .orElse(false))
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Super Admin upserts a SCHOOL_MANAGEMENT account's permissions. Only the keys present in
+     * {@code permissions} are touched (find-or-create by (userId, permissionKey), set allowed,
+     * save) — keys absent from the incoming list are left alone, not deleted. One audit entry
+     * per call, not per key.
+     */
+    public void setPermissions(Long userId, List<ManagementPermissionDTO> permissions) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
+            throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
+        }
+
+        for (ManagementPermissionDTO permission : permissions) {
+            ManagementPermission row = permissionRepository
+                    .findByUserIdAndPermissionKey(userId, permission.getPermissionKey())
+                    .orElseGet(() -> ManagementPermission.builder()
+                            .userId(userId)
+                            .permissionKey(permission.getPermissionKey())
+                            .build());
+            row.setAllowed(permission.isAllowed());
+            permissionRepository.save(row);
+        }
+
+        String details = permissions.stream()
+                .map(p -> p.getPermissionKey() + "=" + p.isAllowed())
+                .collect(Collectors.joining(", "));
+        auditLogRepository.save(AuditLogEntry.builder()
+                .actorEmail(currentActorEmail())
+                .action("MANAGEMENT_PERMISSIONS_UPDATED")
+                .targetEmail(user.getEmail())
+                .targetRole(Role.SCHOOL_MANAGEMENT.name())
+                .details(details)
+                .createdAt(LocalDateTime.now())
+                .schoolId(user.getSchoolId())
                 .build());
     }
 }
