@@ -8,6 +8,7 @@ import com.school.auth.repository.SchoolRepository;
 import com.school.auth.repository.UserRepository;
 import com.school.common.enums.Role;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,6 +32,20 @@ class ManagementAccessGuardTest {
     private void loginAs(String email) {
         var auth = new UsernamePasswordAuthenticationToken(email, null, List.of());
         SecurityContextHolder.getContext().setAuthentication(auth);
+    }
+
+    @BeforeEach
+    void removeLeftoverRows() {
+        List<String> emails = List.of("guard-teacher@example.com", "guard-suspended@example.com",
+                "guard-nogrant@example.com", "guard-grant@example.com");
+        emails.forEach(email -> userRepository.findByEmail(email).ifPresent(user -> {
+            permissionRepository.deleteAll(permissionRepository.findByUserId(user.getId()));
+            userRepository.delete(user);
+        }));
+        List<String> schoolNames = List.of("GuardTestSchool", "GuardTestSchool2", "GuardTestSchool3", "GuardTestSchool4");
+        schoolRepository.findAll().stream()
+                .filter(s -> schoolNames.contains(s.getName()))
+                .forEach(schoolRepository::delete);
     }
 
     @AfterEach
