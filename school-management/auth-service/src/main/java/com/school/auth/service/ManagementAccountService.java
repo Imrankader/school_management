@@ -9,12 +9,17 @@ import com.school.auth.repository.AuditLogRepository;
 import com.school.auth.repository.SchoolRepository;
 import com.school.auth.repository.UserRepository;
 import com.school.common.enums.Role;
+import com.school.common.exception.BadRequestException;
+import com.school.common.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Super Admin management of SCHOOL_MANAGEMENT accounts (School Owners/Directors/etc.).
@@ -30,10 +35,33 @@ public class ManagementAccountService {
     private final AuditLogRepository auditLogRepository;
     private final SchoolRepository schoolRepository;
 
+    private static final Set<String> VALID_STATUSES = Set.of("ACTIVE", "SUSPENDED", "REVOKED");
+
     /** The email of whoever's JWT is driving the current request, or "system" outside a request. */
     private String currentActorEmail() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         return (authentication != null && authentication.getName() != null) ? authentication.getName() : "system";
+    }
+
+    /**
+     * Maps a SCHOOL_MANAGEMENT user row to its DTO. There is no stored creation timestamp on
+     * {@code User} (see Ruling B, Task 5), so {@code createdAt} is left null here; only
+     * {@code create()}'s own response has a real "just now" timestamp to report.
+     */
+    private ManagementAccountDTO toDTO(User user) {
+        String schoolName = schoolRepository.findById(user.getSchoolId())
+                .map(School::getName)
+                .orElse(null);
+        return ManagementAccountDTO.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .schoolId(user.getSchoolId())
+                .schoolName(schoolName)
+                .designation(user.getDesignation())
+                .status(user.getStatus())
+                .createdAt(null)
+                .build();
     }
 
     /**
@@ -68,19 +96,56 @@ public class ManagementAccountService {
                 .schoolId(request.getSchoolId())
                 .build());
 
-        String schoolName = schoolRepository.findById(request.getSchoolId())
-                .map(School::getName)
-                .orElse(null);
+        ManagementAccountDTO dto = toDTO(saved);
+        dto.setCreatedAt(now);
+        return dto;
+    }
 
-        return ManagementAccountDTO.builder()
-                .id(saved.getId())
-                .name(saved.getName())
-                .email(saved.getEmail())
+    /**
+     * Lists SCHOOL_MANAGEMENT accounts, optionally filtered to a single school. Both finder
+     * methods already exist on {@code UserRepository} and are used elsewhere for TEACHER/ADMIN.
+     */
+    public List<ManagementAccountDTO> list(Long schoolId) {
+        List<User> users = schoolId == null
+                ? userRepository.findByRole(Role.SCHOOL_MANAGEMENT)
+                : userRepository.findByRoleAndSchoolId(Role.SCHOOL_MANAGEMENT, schoolId);
+        return users.stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    /**
+     * Super Admin suspends/reactivates/revokes a SCHOOL_MANAGEMENT account. The audit row's
+     * schoolId is the *target* account's school (Ruling 1, Task 5), read from the row just
+     * loaded, since there's no request parameter carrying it here.
+     */
+    public ManagementAccountDTO setStatus(Long id, String newStatus) {
+        if (!VALID_STATUSES.contains(newStatus)) {
+            throw new BadRequestException("Invalid status: " + newStatus);
+        }
+
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
+        if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
+            throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
+        }
+
+        user.setStatus(newStatus);
+        User saved = userRepository.save(user);
+
+        String action = switch (newStatus) {
+            case "SUSPENDED" -> "MANAGEMENT_ACCOUNT_SUSPENDED";
+            case "ACTIVE" -> "MANAGEMENT_ACCOUNT_REACTIVATED";
+            case "REVOKED" -> "MANAGEMENT_ACCOUNT_REVOKED";
+            default -> throw new BadRequestException("Invalid status: " + newStatus);
+        };
+        auditLogRepository.save(AuditLogEntry.builder()
+                .actorEmail(currentActorEmail())
+                .action(action)
+                .targetEmail(saved.getEmail())
+                .targetRole(Role.SCHOOL_MANAGEMENT.name())
+                .createdAt(LocalDateTime.now())
                 .schoolId(saved.getSchoolId())
-                .schoolName(schoolName)
-                .designation(saved.getDesignation())
-                .status(saved.getStatus())
-                .createdAt(now)
-                .build();
+                .build());
+
+        return toDTO(saved);
     }
 }
