@@ -35,4 +35,9 @@ export const managementPortalService = {
     const response = await api.get('/api/management/leave');
     return response.data;
   },
+
+  getSchedule: async (params) => {
+    const response = await api.get('/api/management/schedule', { params });
+    return response.data;
+  },
 };
