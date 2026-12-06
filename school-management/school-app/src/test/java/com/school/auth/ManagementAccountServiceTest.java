@@ -43,20 +43,20 @@ class ManagementAccountServiceTest {
         List<String> targetEmails = List.of("jane-owner-test@example.com", "list-a1@example.com",
                 "list-b1@example.com", "status-transition@example.com", "edit-revoked@example.com",
                 "edit-revoked-new@example.com", "reset-pw@example.com", "perm-get@example.com",
-                "perm-set@example.com");
+                "perm-set@example.com", "perm-set-all@example.com");
         auditLogRepository.findAll().stream()
                 .filter(a -> a.getTargetEmail() != null && targetEmails.contains(a.getTargetEmail()))
                 .forEach(auditLogRepository::delete);
         // ManagementPermission rows reference user_id (no DB-level FK, but clean up before the
         // User row anyway for hygiene) for the two accounts this task's tests create.
-        List.of("perm-get@example.com", "perm-set@example.com").forEach(email ->
+        List.of("perm-get@example.com", "perm-set@example.com", "perm-set-all@example.com").forEach(email ->
                 userRepository.findByEmail(email).ifPresent(user ->
                         permissionRepository.findByUserId(user.getId())
                                 .forEach(permissionRepository::delete)));
         targetEmails.forEach(email -> userRepository.findByEmail(email).ifPresent(userRepository::delete));
         List<String> schoolNames = List.of("CreateMgmtTestSchool", "ListTestA", "ListTestB",
                 "StatusTransitionTestSchool", "EditRevokedTestSchool", "ResetPwTestSchool",
-                "PermGetTestSchool", "PermSetTestSchool");
+                "PermGetTestSchool", "PermSetTestSchool", "PermSetAllTestSchool");
         schoolRepository.findAll().stream()
                 .filter(s -> s.getName() != null && schoolNames.contains(s.getName()))
                 .forEach(schoolRepository::delete);
@@ -143,5 +143,34 @@ class ManagementAccountServiceTest {
                 .extracting(ManagementPermissionDTO::isAllowed).containsExactly(true);
         assertThat(perms).filteredOn(p -> p.getPermissionKey().equals(ManagementPermission.MGMT_STAFF))
                 .extracting(ManagementPermissionDTO::isAllowed).containsExactly(false);
+    }
+
+    @Test
+    void settingEveryPermissionKeepsAuditDetailsWithinColumnLimit() {
+        // Regression: the audit details used to list every KEY=bool pair, which overflowed the
+        // VARCHAR(255) audit_log.details column once all 17 keys were sent and made the save 500.
+        School school = schoolRepository.save(School.builder().name("PermSetAllTestSchool").build());
+        ManagementAccountDTO created = service.create(new CreateManagementAccountRequest(
+                "PermSetAll", "perm-set-all@example.com", "pw", school.getId(), "Owner", null));
+        List<String> allKeys = List.of(
+                ManagementPermission.MGMT_OVERVIEW, ManagementPermission.MGMT_STUDENTS,
+                ManagementPermission.MGMT_STAFF, ManagementPermission.MGMT_ATTENDANCE,
+                ManagementPermission.MGMT_SCHEDULE, ManagementPermission.MGMT_FINANCE,
+                ManagementPermission.MGMT_EXAMINATIONS, ManagementPermission.MGMT_BOARD_RESULTS,
+                ManagementPermission.MGMT_NOTIFICATIONS, ManagementPermission.MGMT_SUBSCRIPTION,
+                ManagementPermission.REPORT_STUDENTS, ManagementPermission.REPORT_STAFF,
+                ManagementPermission.REPORT_ATTENDANCE, ManagementPermission.REPORT_FINANCE,
+                ManagementPermission.REPORT_EXAMINATIONS, ManagementPermission.REPORT_BOARD_RESULTS,
+                ManagementPermission.SENSITIVE_DATA);
+        service.setPermissions(created.getId(),
+                allKeys.stream().map(k -> new ManagementPermissionDTO(k, true)).toList());
+
+        assertThat(service.getPermissions(created.getId()))
+                .extracting(ManagementPermissionDTO::isAllowed).containsOnly(true);
+        assertThat(auditLogRepository.findAll())
+                .filteredOn(a -> "perm-set-all@example.com".equals(a.getTargetEmail())
+                        && "MANAGEMENT_PERMISSIONS_UPDATED".equals(a.getAction()))
+                .hasSize(1)
+                .allSatisfy(a -> assertThat(a.getDetails().length()).isLessThanOrEqualTo(255));
     }
 }

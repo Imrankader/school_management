@@ -41,6 +41,7 @@ public class ManagementAccountService {
     private final ManagementPermissionRepository permissionRepository;
 
     private static final Set<String> VALID_STATUSES = Set.of("ACTIVE", "SUSPENDED", "REVOKED");
+    private static final int AUDIT_DETAILS_MAX_LENGTH = 255;
 
     /** All 17 permission keys a SCHOOL_MANAGEMENT account can be granted (Task 3). */
     private static final List<String> ALL_PERMISSION_KEYS = List.of(
@@ -292,6 +293,12 @@ public class ManagementAccountService {
         String details = permissions.stream()
                 .map(p -> p.getPermissionKey() + "=" + p.isAllowed())
                 .collect(Collectors.joining(", "));
+        if (details.length() > AUDIT_DETAILS_MAX_LENGTH) {
+            // audit_log.details is VARCHAR(255); a full set of 17 keys overflows it, which would 500 the whole save.
+            long granted = permissions.stream().filter(ManagementPermissionDTO::isAllowed).count();
+            details = permissions.size() + " permissions set: " + granted + " granted, "
+                    + (permissions.size() - granted) + " not granted";
+        }
         auditLogRepository.save(AuditLogEntry.builder()
                 .actorEmail(currentActorEmail())
                 .action("MANAGEMENT_PERMISSIONS_UPDATED")
