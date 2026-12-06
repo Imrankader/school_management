@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { Eye } from 'lucide-react';
 import { managementPortalService } from '../../services/managementPortalService';
+import { Modal } from '../../components/common/Modal';
 
 const PAGE_SIZE = 20;
+
+// Phone numbers and address arrive as null when the account lacks SENSITIVE_DATA, so they show as "-".
+const show = (value) => (value === null || value === undefined || value === '' ? '-' : String(value));
 
 // Read-only Students page for the School Management Portal (business-modules plan, Task 1).
 // Mirrors the Admin Students page's filters and pagination shape, but with no Add/Edit/Delete
@@ -15,6 +20,7 @@ export const ManagementStudentsPage = () => {
   const [rows, setRows] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -81,6 +87,7 @@ export const ManagementStudentsPage = () => {
                 <th>Section</th>
                 <th>Contact</th>
                 <th>Status</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -92,6 +99,11 @@ export const ManagementStudentsPage = () => {
                   <td>{student.section}</td>
                   <td>{student.contactNumber || '-'}</td>
                   <td>{student.isActive ? 'Active' : 'Inactive'}</td>
+                  <td>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(student)}>
+                      <Eye size={13} /> View
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -117,6 +129,46 @@ export const ManagementStudentsPage = () => {
           </button>
         </div>
       )}
+
+      <Modal
+        isOpen={!!selected}
+        onClose={() => setSelected(null)}
+        title="Student Details"
+        maxWidth="640px"
+        footer={<button type="button" className="btn btn-secondary" onClick={() => setSelected(null)}>Close</button>}
+      >
+        {selected && (
+          <div>
+            <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 0.25rem' }}>{selected.name}</h2>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', marginBottom: '1rem' }}>
+              Admission No. {show(selected.admissionNumber)} · {selected.isActive ? 'Active' : 'Inactive'}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '0.75rem 1.25rem' }}>
+              {[
+                ['Class', selected.className],
+                ['Section', selected.section],
+                ['Gender', selected.gender],
+                ['Date of Birth', selected.dateOfBirth],
+                ['Blood Group', selected.bloodGroup],
+                ['Joining Date', selected.joiningDate],
+                ['Father', selected.fatherName],
+                ['Mother', selected.motherName],
+                ['Guardian', selected.guardianName],
+                ['Student Phone', selected.contactNumber || selected.phoneNumber],
+                ['Father Mobile', selected.fatherMobileNumber],
+                ['Mother Mobile', selected.motherMobileNumber],
+                ['Guardian Mobile', selected.guardianMobileNumber],
+                ['Address', selected.address],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <div style={{ fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>{label}</div>
+                  <div style={{ fontSize: '0.875rem', color: 'var(--text-main)' }}>{show(value)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
