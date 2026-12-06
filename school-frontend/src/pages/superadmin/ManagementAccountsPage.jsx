@@ -13,6 +13,7 @@ import {
   PlayCircle,
   Ban,
   KeyRound,
+  ShieldCheck,
 } from 'lucide-react';
 
 // Matches the backend's designation resolution exactly ("Other".equals(designation) ?
@@ -38,6 +39,47 @@ const resolveDesignationPayload = (form) => ({
   customDesignation: form.designation === 'Other' ? form.customDesignation.trim() : null,
 });
 
+// The 17 permission keys (Task 3/8), grouped and labeled in plain language for this panel.
+// Key strings here must match ManagementPermission.java's constants exactly — the backend
+// matches on these literals.
+const MODULE_PERMISSIONS = [
+  { key: 'MGMT_OVERVIEW', label: 'Overview' },
+  { key: 'MGMT_STUDENTS', label: 'Students' },
+  { key: 'MGMT_STAFF', label: 'Staff' },
+  { key: 'MGMT_ATTENDANCE', label: 'Attendance' },
+  { key: 'MGMT_SCHEDULE', label: 'Daily Schedule' },
+  { key: 'MGMT_FINANCE', label: 'Finance' },
+  { key: 'MGMT_EXAMINATIONS', label: 'Examinations' },
+  { key: 'MGMT_BOARD_RESULTS', label: 'Board Results' },
+  { key: 'MGMT_NOTIFICATIONS', label: 'Notifications' },
+  { key: 'MGMT_SUBSCRIPTION', label: 'Subscription' },
+];
+
+const REPORT_PERMISSIONS = [
+  { key: 'REPORT_STUDENTS', label: 'Student reports' },
+  { key: 'REPORT_STAFF', label: 'Staff reports' },
+  { key: 'REPORT_ATTENDANCE', label: 'Attendance reports' },
+  { key: 'REPORT_FINANCE', label: 'Finance reports' },
+  { key: 'REPORT_EXAMINATIONS', label: 'Examination reports' },
+  { key: 'REPORT_BOARD_RESULTS', label: 'Board Results reports' },
+];
+
+const SENSITIVE_PERMISSIONS = [
+  { key: 'SENSITIVE_DATA', label: 'Show unmasked contact info and individual fee figures' },
+];
+
+const PERMISSION_GROUPS = [
+  { title: 'Module view', subtitle: 'Which portal sections can they see', items: MODULE_PERMISSIONS },
+  { title: 'Report download', subtitle: 'Which reports can they download', items: REPORT_PERMISSIONS },
+  { title: 'Sensitive data', subtitle: null, items: SENSITIVE_PERMISSIONS },
+];
+
+// Flat list of all 17 keys — used to build the full submit payload (checked AND unchecked),
+// since the backend only upserts keys present in the array and never clears an absent one.
+const ALL_PERMISSION_KEYS = [...MODULE_PERMISSIONS, ...REPORT_PERMISSIONS, ...SENSITIVE_PERMISSIONS].map(
+  (p) => p.key
+);
+
 export const ManagementAccountsPage = () => {
   const [schools, setSchools] = useState([]);
   const [selectedSchoolId, setSelectedSchoolId] = useState('');
@@ -55,6 +97,11 @@ export const ManagementAccountsPage = () => {
   const [resetModalAccount, setResetModalAccount] = useState(null);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resetting, setResetting] = useState(false);
+
+  const [permissionsAccount, setPermissionsAccount] = useState(null);
+  const [permissionsForm, setPermissionsForm] = useState({});
+  const [loadingPermissions, setLoadingPermissions] = useState(false);
+  const [savingPermissions, setSavingPermissions] = useState(false);
 
   const { addToast } = useToast();
 
@@ -199,6 +246,51 @@ export const ManagementAccountsPage = () => {
     }
   };
 
+  const handleOpenPermissions = async (account) => {
+    setPermissionsAccount(account);
+    setPermissionsForm({});
+    setLoadingPermissions(true);
+    try {
+      const res = await managementAccountService.getPermissions(account.id);
+      const granted = res.success && res.data ? res.data : [];
+      const nextForm = {};
+      ALL_PERMISSION_KEYS.forEach((key) => {
+        const match = granted.find((p) => p.permissionKey === key);
+        nextForm[key] = !!match?.allowed;
+      });
+      setPermissionsForm(nextForm);
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to load permissions', 'error');
+      setPermissionsAccount(null);
+    } finally {
+      setLoadingPermissions(false);
+    }
+  };
+
+  const handleTogglePermission = (key) => {
+    setPermissionsForm((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSavePermissions = async () => {
+    if (!permissionsAccount) return;
+    setSavingPermissions(true);
+    try {
+      // Always submit all 17 keys (checked AND unchecked) — the backend only upserts keys
+      // present in the array and does not clear keys that are absent.
+      const payload = ALL_PERMISSION_KEYS.map((key) => ({
+        permissionKey: key,
+        allowed: !!permissionsForm[key],
+      }));
+      await managementAccountService.setPermissions(permissionsAccount.id, payload);
+      addToast(`Permissions updated for ${permissionsAccount.name}.`, 'success');
+      setPermissionsAccount(null);
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update permissions', 'error');
+    } finally {
+      setSavingPermissions(false);
+    }
+  };
+
   const statusBadgeClass = (status) => {
     if (status === 'ACTIVE') return 'badge-success';
     if (status === 'SUSPENDED') return 'badge-warning';
@@ -296,6 +388,9 @@ export const ManagementAccountsPage = () => {
                         onClick={() => { setResetModalAccount(a); setResetPasswordValue(''); }}
                       >
                         <KeyRound size={13} /> Reset Password
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleOpenPermissions(a)}>
+                        <ShieldCheck size={13} /> Permissions
                       </button>
                       {a.status !== 'ACTIVE' && (
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleSetStatus(a, 'ACTIVE')}>
@@ -497,6 +592,61 @@ export const ManagementAccountsPage = () => {
             autoFocus
           />
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!permissionsAccount}
+        onClose={() => setPermissionsAccount(null)}
+        title={`Permissions — ${permissionsAccount?.name || ''}`}
+        icon={ShieldCheck}
+        maxWidth="640px"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setPermissionsAccount(null)}>Cancel</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleSavePermissions}
+              disabled={loadingPermissions || savingPermissions}
+            >
+              {savingPermissions ? 'Saving...' : 'Save Permissions'}
+            </button>
+          </>
+        }
+      >
+        {loadingPermissions ? (
+          <p style={{ color: 'var(--text-muted)' }}>Loading permissions...</p>
+        ) : (
+          PERMISSION_GROUPS.map((group, idx) => (
+            <div
+              key={group.title}
+              className="form-group"
+              style={idx === PERMISSION_GROUPS.length - 1 ? { marginBottom: 0 } : undefined}
+            >
+              <label className="form-label">{group.title}</label>
+              {group.subtitle && (
+                <p style={{ margin: '0 0 0.5rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {group.subtitle}
+                </p>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {group.items.map((item) => (
+                  <label
+                    key={item.key}
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 400, cursor: 'pointer' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={!!permissionsForm[item.key]}
+                      onChange={() => handleTogglePermission(item.key)}
+                    />
+                    {item.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
       </Modal>
     </div>
   );

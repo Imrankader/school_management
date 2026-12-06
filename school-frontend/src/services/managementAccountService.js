@@ -31,4 +31,19 @@ export const managementAccountService = {
     const response = await api.put(`/api/auth/management-accounts/${id}/password`, { newPassword });
     return response.data;
   },
+
+  getPermissions: async (id) => {
+    // Returns an array of exactly 17 { permissionKey, allowed } objects (Task 8) — one per
+    // known key, allowed=false for any key with no stored grant.
+    const response = await api.get(`/api/auth/management-accounts/${id}/permissions`);
+    return response.data;
+  },
+
+  setPermissions: async (id, permissions) => {
+    // permissions: array of { permissionKey, allowed }. The backend only upserts keys present
+    // in the array and does NOT clear keys absent from it, so callers must always submit the
+    // full set of 17 keys (checked and unchecked alike).
+    const response = await api.put(`/api/auth/management-accounts/${id}/permissions`, permissions);
+    return response.data;
+  },
 };
