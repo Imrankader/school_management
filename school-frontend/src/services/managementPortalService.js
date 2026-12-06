@@ -60,4 +60,9 @@ export const managementPortalService = {
     const response = await api.get('/api/management/examinations/marks', { params });
     return response.data;
   },
+
+  getBoardResults: async () => {
+    const response = await api.get('/api/management/board-results');
+    return response.data;
+  },
 };
