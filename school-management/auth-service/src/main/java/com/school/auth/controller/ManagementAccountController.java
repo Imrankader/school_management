@@ -2,6 +2,7 @@ package com.school.auth.controller;
 
 import com.school.auth.dto.CreateManagementAccountRequest;
 import com.school.auth.dto.ManagementAccountDTO;
+import com.school.auth.dto.UpdateManagementAccountRequest;
 import com.school.auth.service.ManagementAccountService;
 import com.school.common.dto.ApiResponse;
 import jakarta.validation.Valid;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -51,5 +53,20 @@ public class ManagementAccountController {
             @PathVariable("id") Long id, @RequestBody Map<String, String> body) {
         ManagementAccountDTO updated = managementAccountService.setStatus(id, body.get("status"));
         return ResponseEntity.ok(ApiResponse.success("Management account status updated", updated));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<ManagementAccountDTO>> update(
+            @PathVariable("id") Long id, @Valid @RequestBody UpdateManagementAccountRequest request) {
+        ManagementAccountDTO updated = managementAccountService.update(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Management account updated", updated));
+    }
+
+    // Body: {"newPassword": "..."}
+    @PutMapping("/{id}/password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(
+            @PathVariable("id") Long id, @RequestBody Map<String, String> body) {
+        managementAccountService.resetPassword(id, body.get("newPassword"));
+        return ResponseEntity.ok(ApiResponse.success("Password reset", null));
     }
 }

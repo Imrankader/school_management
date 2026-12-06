@@ -2,6 +2,7 @@ package com.school.auth;
 
 import com.school.auth.dto.CreateManagementAccountRequest;
 import com.school.auth.dto.ManagementAccountDTO;
+import com.school.auth.dto.UpdateManagementAccountRequest;
 import com.school.auth.entity.School;
 import com.school.auth.entity.User;
 import com.school.auth.repository.AuditLogRepository;
@@ -31,14 +32,19 @@ class ManagementAccountServiceTest {
     void removeLeftoverRows() {
         // Audit rows first (no FK, but this test creates one each run, so clean it up too),
         // then the user, then the school it points to (FK-safe order).
+        // Note: editSucceedsEvenWhenRevoked renames edit-revoked@example.com to
+        // edit-revoked-new@example.com mid-test via update(), so after a completed run the
+        // leftover row sits under the NEW email. Clean up by both emails so a rerun reliably
+        // finds and removes it regardless of which email it currently holds.
         List<String> targetEmails = List.of("jane-owner-test@example.com", "list-a1@example.com",
-                "list-b1@example.com", "status-transition@example.com");
+                "list-b1@example.com", "status-transition@example.com", "edit-revoked@example.com",
+                "edit-revoked-new@example.com", "reset-pw@example.com");
         auditLogRepository.findAll().stream()
                 .filter(a -> a.getTargetEmail() != null && targetEmails.contains(a.getTargetEmail()))
                 .forEach(auditLogRepository::delete);
         targetEmails.forEach(email -> userRepository.findByEmail(email).ifPresent(userRepository::delete));
         List<String> schoolNames = List.of("CreateMgmtTestSchool", "ListTestA", "ListTestB",
-                "StatusTransitionTestSchool");
+                "StatusTransitionTestSchool", "EditRevokedTestSchool", "ResetPwTestSchool");
         schoolRepository.findAll().stream()
                 .filter(s -> s.getName() != null && schoolNames.contains(s.getName()))
                 .forEach(schoolRepository::delete);
@@ -78,5 +84,28 @@ class ManagementAccountServiceTest {
         assertThat(service.setStatus(created.getId(), "ACTIVE").getStatus()).isEqualTo("ACTIVE");
         assertThatThrownBy(() -> service.setStatus(created.getId(), "NOT_A_STATUS"))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void editSucceedsEvenWhenRevoked() {
+        School school = schoolRepository.save(School.builder().name("EditRevokedTestSchool").build());
+        ManagementAccountDTO created = service.create(new CreateManagementAccountRequest(
+                "E1", "edit-revoked@example.com", "pw", school.getId(), "Headmaster", null));
+        service.setStatus(created.getId(), "REVOKED");
+        ManagementAccountDTO updated = service.update(created.getId(),
+                new UpdateManagementAccountRequest("E1 Renamed", "edit-revoked-new@example.com", "Headmaster", null));
+        assertThat(updated.getEmail()).isEqualTo("edit-revoked-new@example.com");
+        assertThat(updated.getStatus()).isEqualTo("REVOKED");
+    }
+
+    @Test
+    void resetPasswordChangesHash() {
+        School school = schoolRepository.save(School.builder().name("ResetPwTestSchool").build());
+        ManagementAccountDTO created = service.create(new CreateManagementAccountRequest(
+                "P1", "reset-pw@example.com", "oldpw", school.getId(), "Correspondent", null));
+        String oldHash = userRepository.findByEmail("reset-pw@example.com").orElseThrow().getPassword();
+        service.resetPassword(created.getId(), "newpw123");
+        String newHash = userRepository.findByEmail("reset-pw@example.com").orElseThrow().getPassword();
+        assertThat(newHash).isNotEqualTo(oldHash);
     }
 }

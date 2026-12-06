@@ -2,6 +2,7 @@ package com.school.auth.service;
 
 import com.school.auth.dto.CreateManagementAccountRequest;
 import com.school.auth.dto.ManagementAccountDTO;
+import com.school.auth.dto.UpdateManagementAccountRequest;
 import com.school.auth.entity.AuditLogEntry;
 import com.school.auth.entity.School;
 import com.school.auth.entity.User;
@@ -147,5 +148,64 @@ public class ManagementAccountService {
                 .build());
 
         return toDTO(saved);
+    }
+
+    /**
+     * Super Admin edits a SCHOOL_MANAGEMENT account's name/email/designation. Works regardless
+     * of the account's current status (Review Focus item 4) — no status check, unlike
+     * {@code setStatus}. The audit row's targetEmail/targetRole reflect the SAVED entity's
+     * current values (i.e. after the update), not the pre-update values.
+     */
+    public ManagementAccountDTO update(Long id, UpdateManagementAccountRequest request) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
+        if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
+            throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
+        }
+
+        String designation = "Other".equals(request.getDesignation())
+                ? request.getCustomDesignation()
+                : request.getDesignation();
+
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setDesignation(designation);
+        User saved = userRepository.save(user);
+
+        auditLogRepository.save(AuditLogEntry.builder()
+                .actorEmail(currentActorEmail())
+                .action("MANAGEMENT_ACCOUNT_UPDATED")
+                .targetEmail(saved.getEmail())
+                .targetRole(Role.SCHOOL_MANAGEMENT.name())
+                .createdAt(LocalDateTime.now())
+                .schoolId(saved.getSchoolId())
+                .build());
+
+        return toDTO(saved);
+    }
+
+    /**
+     * Super Admin resets a SCHOOL_MANAGEMENT account's password. Works regardless of the
+     * account's current status (Review Focus item 4) — no status check, unlike {@code setStatus}.
+     */
+    public void resetPassword(Long id, String newPassword) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
+        if (user.getRole() != Role.SCHOOL_MANAGEMENT) {
+            throw new BadRequestException("Only SCHOOL_MANAGEMENT accounts can be managed here.");
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        User saved = userRepository.save(user);
+
+        auditLogRepository.save(AuditLogEntry.builder()
+                .actorEmail(currentActorEmail())
+                .action("MANAGEMENT_ACCOUNT_UPDATED")
+                .targetEmail(saved.getEmail())
+                .targetRole(Role.SCHOOL_MANAGEMENT.name())
+                .details("password reset")
+                .createdAt(LocalDateTime.now())
+                .schoolId(saved.getSchoolId())
+                .build());
     }
 }
