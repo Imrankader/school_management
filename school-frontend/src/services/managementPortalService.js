@@ -25,4 +25,14 @@ export const managementPortalService = {
     const response = await api.get('/api/management/staff');
     return response.data;
   },
+
+  getAttendance: async (params) => {
+    const response = await api.get('/api/management/attendance', { params });
+    return response.data;
+  },
+
+  getLeave: async () => {
+    const response = await api.get('/api/management/leave');
+    return response.data;
+  },
 };
