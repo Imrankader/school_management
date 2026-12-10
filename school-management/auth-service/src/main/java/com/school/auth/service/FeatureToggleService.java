@@ -41,6 +41,7 @@ public class FeatureToggleService {
         parent.put("SCHEDULE", "Daily Schedule");
         parent.put("LEAVE", "Leave");
         parent.put("NOTIFICATIONS", "Notifications");
+        parent.put("BIRTHDAYS", "Birthdays");
         MODULE_REGISTRY.put("PARENT", parent);
     }
 

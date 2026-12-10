@@ -215,6 +215,24 @@ public class StudentController {
     }
 
     /**
+     * GET /api/students/class-birthdays -- PARENT only: upcoming birthdays in their own child's
+     * class and section (name + day/month only). Shown when the parent BIRTHDAYS module is on.
+     */
+    @GetMapping("/class-birthdays")
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getClassBirthdays(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> denied = denyUnlessRole(authHeader, "PARENT");
+        if (denied != null) return denied;
+        String token = jwtDecoder.extractRaw(authHeader);
+        Long studentId = jwtDecoder.getStudentId(token);
+        if (studentId == null) {
+            return ResponseEntity.ok(ApiResponse.success(List.of()));
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+                studentService.getClassBirthdays(studentId, jwtDecoder.getSchoolId(token), java.time.LocalDate.now())));
+    }
+
+    /**
      * GET /api/students/{id}
      * ADMIN/TEACHER may view any student; PARENT only their own linked child; an internal
      * service-to-service call (no Authorization header) is allowed through unrestricted.

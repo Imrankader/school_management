@@ -10,6 +10,7 @@ import { homeworkService } from '../../services/homeworkService';
 import { scheduleService } from '../../services/scheduleService';
 import { StudentPhoto, MissingPhotoAlert } from '../../components/common/StudentPhoto';
 import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
+import { ClassBirthdays } from '../../components/parent/ClassBirthdays';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -421,6 +422,8 @@ export const ParentDashboard = () => {
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div>
+          {isEnabled('BIRTHDAYS') && <ClassBirthdays childName={getChildName(child)} reloadKey={child?.id} />}
+
           {/* Student Profile Card */}
           <div className="card">
             <div className="card-header">

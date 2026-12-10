@@ -1,6 +1,12 @@
 import api from './api';
 
 export const studentService = {
+  /** Parent: upcoming birthdays (today .. 7 days) in their own child's class and section. */
+  getClassBirthdays: async () => {
+    const response = await api.get('/api/students/class-birthdays');
+    return response.data;
+  },
+
   getAllStudents: async (params = {}) => {
     const response = await api.get('/api/students', { params });
     return response.data;

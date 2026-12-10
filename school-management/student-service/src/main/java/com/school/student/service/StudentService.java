@@ -1,5 +1,6 @@
 package com.school.student.service;
 
+import java.time.LocalDate;
 import com.school.common.exception.BadRequestException;
 import com.school.common.exception.ResourceNotFoundException;
 import com.school.student.dto.StudentDTO;
@@ -125,6 +126,51 @@ public class StudentService {
         return studentRepository.findAll().stream()
                 .map(this::toDTO)
                 .toList();
+    }
+
+    /** How many days ahead the parent portal's class birthday list looks (0 = today). */
+    public static final int CLASS_BIRTHDAY_WINDOW_DAYS = 7;
+
+    /**
+     * Upcoming birthdays (today .. +7 days) of the active students in this student's own class and
+     * section, for the parent portal. Only name and day/month are returned -- never the birth year
+     * or any other detail of a classmate. {@code self} marks the parent's own child.
+     */
+    public List<java.util.Map<String, Object>> getClassBirthdays(Long studentId, Long schoolId, LocalDate today) {
+        StudentDTO me = getStudentById(studentId, schoolId);
+        if (me.getClassName() == null || me.getClassName().isBlank()) return List.of();
+        String mySection = me.getSection() == null ? "" : me.getSection().trim();
+        List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Student s : studentRepository.findByClassNameAndIsActiveTrueAndSchoolId(me.getClassName(), schoolId)) {
+            String section = s.getSection() == null ? "" : s.getSection().trim();
+            if (!section.equalsIgnoreCase(mySection) || s.getDateOfBirth() == null) continue;
+            Integer days = daysUntilBirthday(s.getDateOfBirth(), today);
+            if (days == null || days > CLASS_BIRTHDAY_WINDOW_DAYS) continue;
+            java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("id", s.getId());
+            row.put("name", s.getName());
+            row.put("day", s.getDateOfBirth().getDayOfMonth());
+            row.put("month", s.getDateOfBirth().getMonthValue());
+            row.put("daysUntil", days);
+            row.put("self", s.getId().equals(studentId));
+            out.add(row);
+        }
+        out.sort(java.util.Comparator.<java.util.Map<String, Object>, Integer>comparing(r -> (Integer) r.get("daysUntil"))
+                .thenComparing(r -> String.valueOf(r.get("name")), String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    /** Days from today until the next birthday (0 = today); a 29 Feb birthday falls on 28 Feb in other years. */
+    static Integer daysUntilBirthday(LocalDate dob, LocalDate today) {
+        if (dob == null) return null;
+        LocalDate next = nextBirthday(dob, today.getYear());
+        if (next.isBefore(today)) next = nextBirthday(dob, today.getYear() + 1);
+        return (int) java.time.temporal.ChronoUnit.DAYS.between(today, next);
+    }
+
+    private static LocalDate nextBirthday(LocalDate dob, int year) {
+        java.time.YearMonth ym = java.time.YearMonth.of(year, dob.getMonthValue());
+        return ym.atDay(Math.min(dob.getDayOfMonth(), ym.lengthOfMonth()));
     }
 
     public List<StudentDTO> getActiveStudentsByClass(String className, Long schoolId) {
