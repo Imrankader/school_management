@@ -46,15 +46,6 @@ export const StaffOnLeavePage = () => {
     });
   }, [allRecords, filterDate, filterSession, search]);
 
-  const sessionCounts = useMemo(() => {
-    const map = { 'Full Day': 0, 'Half Day': 0 };
-    filtered.forEach((r) => {
-      if (!r.session || r.session.trim() === '') map['Full Day']++;
-      else map['Half Day']++;
-    });
-    return map;
-  }, [filtered]);
-
   const hasNonDefaultFilter = filterDate !== today() || filterSession || search;
 
   return (
@@ -76,22 +67,6 @@ export const StaffOnLeavePage = () => {
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
-        <div className="card" style={{ padding: '1rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--primary)' }}>{filtered.length}</div>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Total on Leave</div>
-        </div>
-        <div className="card" style={{ padding: '1rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--success)' }}>{sessionCounts['Full Day']}</div>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Full Day</div>
-        </div>
-        <div className="card" style={{ padding: '1rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--warning)' }}>{sessionCounts['Half Day']}</div>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Half Day</div>
         </div>
       </div>
 
