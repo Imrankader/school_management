@@ -9,6 +9,8 @@ const BOARD_OPTIONS = [
   { value: 'STATE_BOARD', label: 'State Board' },
   { value: 'CBSE', label: 'CBSE' },
   { value: 'ICSE', label: 'ICSE' },
+  { value: 'IB', label: 'IB' },
+  { value: 'CAMBRIDGE', label: 'Cambridge' },
 ];
 
 const defaultAcademicYear = () => {

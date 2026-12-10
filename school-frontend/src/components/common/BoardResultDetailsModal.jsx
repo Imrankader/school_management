@@ -2,7 +2,7 @@ import React from 'react';
 import { Award } from 'lucide-react';
 import { Modal } from './Modal';
 
-const BOARD_LABELS = { STATE_BOARD: 'State Board', CBSE: 'CBSE', ICSE: 'ICSE' };
+const BOARD_LABELS = { STATE_BOARD: 'State Board', CBSE: 'CBSE', ICSE: 'ICSE', IB: 'IB', CAMBRIDGE: 'Cambridge' };
 
 const chip = {
   display: 'inline-block',

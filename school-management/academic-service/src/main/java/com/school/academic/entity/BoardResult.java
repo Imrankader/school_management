@@ -31,7 +31,7 @@ public class BoardResult {
 
     private String studentName;
 
-    /** STATE_BOARD | CBSE | ICSE */
+    /** STATE_BOARD | CBSE | ICSE | IB | CAMBRIDGE */
     @Column(nullable = false)
     private String board;
 
