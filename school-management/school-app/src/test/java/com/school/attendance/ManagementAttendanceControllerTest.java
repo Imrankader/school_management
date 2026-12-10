@@ -6,7 +6,13 @@ import com.school.auth.entity.User;
 import com.school.auth.repository.ManagementPermissionRepository;
 import com.school.auth.repository.SchoolRepository;
 import com.school.auth.repository.UserRepository;
+import com.school.attendance.dto.AttendanceDTO;
+import com.school.attendance.service.AttendanceService;
+import com.school.common.enums.AttendanceStatus;
+import com.school.common.enums.PersonType;
 import com.school.common.enums.Role;
+import com.school.student.dto.StudentDTO;
+import com.school.student.service.StudentService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +41,8 @@ class ManagementAttendanceControllerTest {
     @Autowired UserRepository userRepository;
     @Autowired SchoolRepository schoolRepository;
     @Autowired ManagementPermissionRepository permissionRepository;
+    @Autowired StudentService studentService;
+    @Autowired AttendanceService attendanceService;
 
     private void loginAs(String email) {
         var auth = new UsernamePasswordAuthenticationToken(email, null, List.of());
@@ -93,5 +101,43 @@ class ManagementAttendanceControllerTest {
 
         mockMvc.perform(get("/api/management/leave"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void allPersonTypesListsAbsentStudentsWithTheirNames() throws Exception {
+        School school = schoolRepository.save(School.builder().name("MgmtAttendanceSchool").build());
+        User mgmt = userRepository.save(User.builder().name("Mgmt Attendance").email("mgmt-attendance@example.com")
+                .password("x").role(Role.SCHOOL_MANAGEMENT).status("ACTIVE").schoolId(school.getId()).build());
+        permissionRepository.save(ManagementPermission.builder()
+                .userId(mgmt.getId()).permissionKey(ManagementPermission.MGMT_ATTENDANCE).allowed(true).build());
+        loginAs(mgmt.getEmail());
+
+        StudentDTO absentKid = studentService.createStudent(StudentDTO.builder()
+                .admissionNumber("MGMT-ABS-1").name("Absent Kid").className("Class 3").section("B")
+                .fatherName("Synthetic Father").build(), school.getId());
+        StudentDTO presentKid = studentService.createStudent(StudentDTO.builder()
+                .admissionNumber("MGMT-ABS-2").name("Present Kid").className("Class 3").section("B")
+                .fatherName("Synthetic Father Two").build(), school.getId());
+        LocalDate day = LocalDate.of(2001, 1, 15);
+        attendanceService.markAttendance(AttendanceDTO.builder().personType(PersonType.STUDENT)
+                .personId(absentKid.getId()).date(day).status(AttendanceStatus.ABSENT).build(), school.getId());
+        attendanceService.markAttendance(AttendanceDTO.builder().personType(PersonType.STUDENT)
+                .personId(presentKid.getId()).date(day).status(AttendanceStatus.PRESENT).build(), school.getId());
+
+        try {
+            mockMvc.perform(get("/api/management/attendance").param("date", day.toString()).param("personType", "ALL"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.absentees.length()").value(1))
+                    .andExpect(jsonPath("$.data.absentees[0].name").value("Absent Kid"))
+                    .andExpect(jsonPath("$.data.absentees[0].className").value("Class 3"))
+                    .andExpect(jsonPath("$.data.absentees[0].section").value("B"));
+
+            mockMvc.perform(get("/api/management/attendance").param("date", day.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.absentees.length()").value(1));
+        } finally {
+            studentService.deleteStudent(absentKid.getId(), school.getId());
+            studentService.deleteStudent(presentKid.getId(), school.getId());
+        }
     }
 }

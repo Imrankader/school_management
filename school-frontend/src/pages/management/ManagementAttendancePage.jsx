@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { managementPortalService } from '../../services/managementPortalService';
+import { toDisplayClassName } from '../../utils/academicClassOrder';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -7,17 +8,22 @@ const today = () => new Date().toISOString().slice(0, 10);
 // table (student + staff), both under the single MGMT_ATTENDANCE permission.
 export const ManagementAttendancePage = () => {
   const [date, setDate] = useState(today());
-  const [personType, setPersonType] = useState('STUDENT');
+  const [personType, setPersonType] = useState('ALL');
   const [attendance, setAttendance] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [leave, setLeave] = useState(null);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
     managementPortalService.getAttendance({ date, personType })
       .then((res) => {
         if (active && res.success && res.data) setAttendance(res.data);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -35,7 +41,7 @@ export const ManagementAttendancePage = () => {
     };
   }, []);
 
-  const records = attendance?.records || [];
+  const absentees = attendance?.absentees || [];
   const studentLeave = leave?.studentLeave || [];
   const staffLeave = leave?.staffLeave || [];
 
@@ -53,42 +59,36 @@ export const ManagementAttendancePage = () => {
         <div className="form-group" style={{ marginBottom: 0, minWidth: '140px' }}>
           <label className="form-label">Person Type</label>
           <select className="form-select" value={personType} onChange={(e) => setPersonType(e.target.value)}>
+            <option value="ALL">All</option>
             <option value="STUDENT">Student</option>
             <option value="TEACHER">Teacher</option>
-            <option value="WORKER">Worker</option>
           </select>
         </div>
       </div>
 
-      <div className="stat-grid" style={{ marginBottom: '1.5rem' }}>
-        <div className="stat-card">
-          <div>
-            <div className="stat-label">Present</div>
-            <div className="stat-value">{attendance?.present ?? 0}</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div>
-            <div className="stat-label">Absent</div>
-            <div className="stat-value">{attendance?.absent ?? 0}</div>
-          </div>
-        </div>
-      </div>
-
+      <h2 style={{ fontSize: '1rem', fontWeight: 650, color: 'var(--text-main)', marginBottom: '0.75rem' }}>
+        Absent on {date}{!loading && ` (${absentees.length})`}
+      </h2>
       <div className="table-container" style={{ marginBottom: '1.5rem' }}>
         <div className="table-responsive">
           <table className="table">
             <thead>
-              <tr><th>Person ID</th><th>Date</th><th>Status</th></tr>
+              <tr><th>Name</th><th>Type</th><th>Admission No.</th><th>Class</th><th>Section</th></tr>
             </thead>
             <tbody>
-              {records.map((r) => (
-                <tr key={r.id}><td>{r.personId}</td><td>{r.date}</td><td>{r.status}</td></tr>
+              {!loading && absentees.map((a) => (
+                <tr key={`${a.personType}-${a.personId}`}>
+                  <td>{a.name}</td>
+                  <td>{a.personType === 'STUDENT' ? 'Student' : 'Teacher'}</td>
+                  <td>{a.admissionNumber || '-'}</td>
+                  <td>{a.className ? toDisplayClassName(a.className) : '-'}</td>
+                  <td>{a.section || '-'}</td>
+                </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {records.length === 0 && <div className="empty-state"><div className="empty-state-title">No attendance records</div></div>}
+        {!loading && absentees.length === 0 && <div className="empty-state"><div className="empty-state-title">No one was marked absent on this date</div></div>}
       </div>
 
       <h2 style={{ fontSize: '1rem', fontWeight: 650, color: 'var(--text-main)', marginBottom: '0.75rem' }}>Student Leave</h2>
@@ -102,7 +102,7 @@ export const ManagementAttendancePage = () => {
               {studentLeave.map((l) => (
                 <tr key={l.recordId || l.id}>
                   <td>{l.studentName}</td>
-                  <td>{l.className} {l.section}</td>
+                  <td>{toDisplayClassName(l.className)} {l.section}</td>
                   <td>{l.startDate || l.leaveDate}</td>
                   <td>{l.endDate || l.leaveDate}</td>
                   <td>{l.reason}</td>
