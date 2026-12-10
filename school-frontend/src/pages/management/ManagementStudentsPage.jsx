@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { managementPortalService } from '../../services/managementPortalService';
 import { Modal } from '../../components/common/Modal';
+import { StudentPhoto, MissingPhotoAlert } from '../../components/common/StudentPhoto';
 import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder';
 
 const PAGE_SIZE = 20;
@@ -145,9 +146,15 @@ export const ManagementStudentsPage = () => {
       >
         {selected && (
           <div>
-            <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 0.25rem' }}>{selected.name}</h2>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', marginBottom: '1rem' }}>
-              Admission No. {show(selected.admissionNumber)} · {selected.isActive ? 'Active' : 'Inactive'}
+            <div style={{ marginBottom: '0.85rem' }}><MissingPhotoAlert student={selected} /></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
+              <StudentPhoto student={selected} size={72} />
+              <div>
+                <h2 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 0.25rem' }}>{selected.name}</h2>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+                  Admission No. {show(selected.admissionNumber)} · {selected.isActive ? 'Active' : 'Inactive'}
+                </div>
+              </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '0.75rem 1.25rem' }}>
               {[

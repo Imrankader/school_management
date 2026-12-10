@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { studentService } from '../../services/studentService';
 import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
+import { StudentPhoto, MissingPhotoAlert } from '../../components/common/StudentPhoto';
 import { BulkUploadModal } from '../../components/students/BulkUploadModal';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import {
@@ -2155,32 +2156,9 @@ export const StudentsPage = () => {
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <MissingPhotoAlert student={viewingStudent} />
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border-subtle)' }}>
-              {viewingStudent.photo ? (
-                <img
-                  src={viewingStudent.photo}
-                  alt={viewingStudent.name}
-                  style={{ width: '46px', height: '46px', borderRadius: 'var(--radius-md)', objectFit: 'cover', border: '1px solid var(--primary-border)' }}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: '46px',
-                    height: '46px',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--primary-light)',
-                    color: 'var(--primary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '1.2rem',
-                    fontWeight: 700,
-                    border: '1px solid var(--primary-border)',
-                  }}
-                >
-                  {(viewingStudent.name?.[0] || 'S').toUpperCase()}
-                </div>
-              )}
+              <StudentPhoto student={viewingStudent} size={72} />
               <div style={{ flex: 1 }}>
                 <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>{viewingStudent.name}</h4>
                 <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '2px' }}>

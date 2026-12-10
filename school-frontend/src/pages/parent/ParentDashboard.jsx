@@ -8,6 +8,7 @@ import { leaveService } from '../../services/leaveService';
 import { notificationService } from '../../services/notificationService';
 import { homeworkService } from '../../services/homeworkService';
 import { scheduleService } from '../../services/scheduleService';
+import { StudentPhoto, MissingPhotoAlert } from '../../components/common/StudentPhoto';
 import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
 import {
   ResponsiveContainer,
@@ -429,7 +430,12 @@ export const ParentDashboard = () => {
               </span>
             </div>
             <div className="card-body">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem' }}>
+              <div style={{ marginBottom: '0.85rem' }}>
+                <MissingPhotoAlert student={child} message="Your child's photo has not been uploaded yet. Please contact the school." />
+              </div>
+              <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              <StudentPhoto student={{ ...child, name: getChildName(child) }} size={112} />
+              <div style={{ flex: '1 1 300px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem' }}>
                 {[
                   ['Student Name', getChildName(child)],
                   ['Admission Number', getAdmissionNo(child)],
@@ -447,6 +453,7 @@ export const ParentDashboard = () => {
                     <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-main)' }}>{val}</div>
                   </div>
                 ))}
+              </div>
               </div>
             </div>
           </div>
