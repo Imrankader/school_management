@@ -1,53 +1,44 @@
 import React, { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { managementPortalService } from '../../services/managementPortalService';
+import { useAuth } from '../../context/AuthContext';
+import { BoardResultsView } from '../../components/common/BoardResultsView';
 
-// Read-only Board Results page (business-modules plan, Task 7) -- results table, following the
-// existing Admin Board Results view's columns. Already includes results shared with this
-// school, same as the Admin view -- no client-side filtering here either.
+// Read-only Board Results page, laid out exactly like the Admin Board Results page: it reuses the
+// same BoardResultsView (this school's own results first, then results other schools shared in).
+// The management endpoint returns the same data as the Admin one (AcademicService#getAllBoardResults).
 export const ManagementBoardResultsPage = () => {
-  const [rows, setRows] = useState([]);
+  const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
 
-  useEffect(() => {
+  const loadResults = () => {
+    setLoading(true);
     managementPortalService.getBoardResults()
       .then((res) => {
-        if (res.success && res.data) setRows(res.data);
+        if (res.success && res.data) setResults(res.data);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadResults();
   }, []);
 
   return (
     <div>
-      <section style={{ marginBottom: '1.5rem' }}>
-        <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)' }}>Board Results</h1>
-      </section>
-
-      <div className="table-container">
-        <div className="table-responsive">
-          <table className="table">
-            <thead>
-              <tr><th>Student</th><th>Board</th><th>Standard</th><th>Academic Year</th><th>Total Marks</th></tr>
-            </thead>
-            <tbody>
-              {!loading && rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.studentName}</td>
-                  <td>{r.board}</td>
-                  <td>{r.standard}</td>
-                  <td>{r.academicYear}</td>
-                  <td>{r.totalMarks}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="page-header" style={{ marginBottom: '1.25rem' }}>
+        <div>
+          <h1 className="page-title">Board Results</h1>
+          <p className="page-subtitle">Class X / XII board exam results — entered by Super Admin, view-only here.</p>
         </div>
-        {!loading && rows.length === 0 && (
-          <div className="empty-state">
-            <div className="empty-state-title">No board results found</div>
-          </div>
-        )}
+        <button type="button" className="btn btn-secondary btn-sm" onClick={loadResults} disabled={loading}>
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
+        </button>
       </div>
+
+      <BoardResultsView results={results} loading={loading} ownSchoolId={user?.schoolId} />
     </div>
   );
 };
