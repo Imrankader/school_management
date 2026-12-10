@@ -1070,13 +1070,14 @@ export const ParentDashboard = () => {
                     <th>Session</th>
                     <th>Reason</th>
                     <th>Submitted On</th>
+                    <th>Recorded By</th>
                     <th style={{ textAlign: 'center' }}>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {leaveRequests.length === 0 ? (
                     <tr>
-                      <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
+                      <td colSpan="7" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
                         No leave records submitted yet.
                       </td>
                     </tr>
@@ -1089,6 +1090,18 @@ export const ParentDashboard = () => {
                         <td style={{ maxWidth: '360px' }}>{req.reason || '—'}</td>
                         <td style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
                           {formatDate(req.createdAt)}
+                        </td>
+                        <td>
+                          {(() => {
+                            const by = (req.recordedBy || 'PARENT').toUpperCase();
+                            const who = by === 'ADMIN' ? 'School Admin' : by === 'TEACHER' ? 'Teacher' : 'You (Parent)';
+                            const name = req.recordedByName && by !== 'PARENT' ? ` – ${req.recordedByName}` : '';
+                            return (
+                              <span className={`badge ${by === 'PARENT' ? 'badge-secondary' : 'badge-warning'}`}>
+                                {who}{name}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td style={{ textAlign: 'center' }}>
                           <span className="badge badge-primary">
