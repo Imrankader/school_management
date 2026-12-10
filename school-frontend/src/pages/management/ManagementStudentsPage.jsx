@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { managementPortalService } from '../../services/managementPortalService';
 import { Modal } from '../../components/common/Modal';
+import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder';
 
 const PAGE_SIZE = 20;
 
@@ -60,11 +61,16 @@ export const ManagementStudentsPage = () => {
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '140px' }}>
           <label className="form-label">Class</label>
-          <input className="form-input" value={className} onChange={handleFilterChange(setClassName)} />
+          <select className="form-select" value={className} onChange={handleFilterChange(setClassName)}>
+            <option value="">All Classes</option>
+            {CLASS_CONFIG.map((c) => (
+              <option key={c.internalValue} value={c.internalValue}>{c.displayLabel}</option>
+            ))}
+          </select>
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '120px' }}>
           <label className="form-label">Section</label>
-          <input className="form-input" value={section} onChange={handleFilterChange(setSection)} />
+          <input className="form-input" value={section} onChange={handleFilterChange(setSection)} placeholder="Section" />
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '140px' }}>
           <label className="form-label">Status</label>
@@ -95,7 +101,7 @@ export const ManagementStudentsPage = () => {
                 <tr key={student.id}>
                   <td>{student.admissionNumber}</td>
                   <td>{student.name}</td>
-                  <td>{student.className}</td>
+                  <td>{toDisplayClassName(student.className)}</td>
                   <td>{student.section}</td>
                   <td>{student.contactNumber || '-'}</td>
                   <td>{student.isActive ? 'Active' : 'Inactive'}</td>
