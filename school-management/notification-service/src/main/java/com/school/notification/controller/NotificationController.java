@@ -91,7 +91,9 @@ public class NotificationController {
 
     /** GET /api/notifications/history — Admin views all notification history */
     @GetMapping("/history")
-    public ResponseEntity<ApiResponse<List<NotificationDTO>>> getHistory(HttpServletRequest request) {
+    public ResponseEntity<ApiResponse<List<NotificationDTO>>> getHistory(
+            @RequestParam(value = "category", required = false) String category,
+            HttpServletRequest request) {
         String token = jwtDecoder.extractRaw(request.getHeader("Authorization"));
         if (token == null || !jwtDecoder.isValidToken(token)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -103,7 +105,7 @@ public class NotificationController {
                     .body(ApiResponse.error("Only ADMIN can view notification history"));
         }
 
-        List<NotificationDTO> history = notificationService.getAllNotifications(jwtDecoder.getSchoolId(token));
+        List<NotificationDTO> history = notificationService.getAllNotifications(jwtDecoder.getSchoolId(token), isSchedule(category));
         return ResponseEntity.ok(ApiResponse.success(history));
     }
 
@@ -116,7 +118,9 @@ public class NotificationController {
     @GetMapping("/my")
     public ResponseEntity<ApiResponse<List<NotificationDTO>>> getMyNotifications(
             @RequestParam(value = "className", required = false) String className,
+            @RequestParam(value = "category", required = false) String category,
             HttpServletRequest request) {
+        boolean scheduleOnly = isSchedule(category);
         String token = jwtDecoder.extractRaw(request.getHeader("Authorization"));
         if (token == null || !jwtDecoder.isValidToken(token)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -127,18 +131,23 @@ public class NotificationController {
         Long schoolId = jwtDecoder.getSchoolId(token);
 
         if ("TEACHER".equals(role)) {
-            return ResponseEntity.ok(ApiResponse.success(notificationService.getNotificationsForStaffRole(schoolId)));
+            return ResponseEntity.ok(ApiResponse.success(notificationService.getNotificationsForStaffRole(schoolId, scheduleOnly)));
         } else if ("PARENT".equals(role) || "STUDENT".equals(role)) {
             Long studentId = jwtDecoder.getStudentId(token);
-            List<NotificationDTO> notifications = notificationService.getNotificationsForStudentRole(studentId, className, schoolId);
+            List<NotificationDTO> notifications = notificationService.getNotificationsForStudentRole(studentId, className, schoolId, scheduleOnly);
             return ResponseEntity.ok(ApiResponse.success(notifications));
         } else if ("ADMIN".equals(role)) {
             // Admin can see all
-            List<NotificationDTO> all = notificationService.getAllNotifications(schoolId);
+            List<NotificationDTO> all = notificationService.getAllNotifications(schoolId, scheduleOnly);
             return ResponseEntity.ok(ApiResponse.success(all));
         } else {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("Unknown role"));
         }
+    }
+
+    /** category=SCHEDULE asks for Daily Schedule alerts only; anything else (or none) excludes them. */
+    private static boolean isSchedule(String category) {
+        return "SCHEDULE".equalsIgnoreCase(category == null ? null : category.trim());
     }
 }

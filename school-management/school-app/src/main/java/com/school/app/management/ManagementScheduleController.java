@@ -6,6 +6,8 @@ import com.school.auth.entity.ManagementPermission;
 import com.school.auth.entity.User;
 import com.school.auth.security.ManagementAccessGuard;
 import com.school.common.dto.ApiResponse;
+import com.school.notification.dto.NotificationDTO;
+import com.school.notification.service.NotificationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,10 +31,21 @@ public class ManagementScheduleController {
 
     private final ManagementAccessGuard guard;
     private final ClassScheduleService scheduleService;
+    private final NotificationService notificationService;
 
-    public ManagementScheduleController(ManagementAccessGuard guard, ClassScheduleService scheduleService) {
+    public ManagementScheduleController(ManagementAccessGuard guard, ClassScheduleService scheduleService,
+                                        NotificationService notificationService) {
         this.guard = guard;
         this.scheduleService = scheduleService;
+        this.notificationService = notificationService;
+    }
+
+    /** Daily Schedule alerts (scheduled/updated/cancelled) -- shown on this page, not on Notifications. */
+    @GetMapping("/updates")
+    public ResponseEntity<ApiResponse<List<NotificationDTO>>> updates() {
+        guard.requirePermission(ManagementPermission.MGMT_SCHEDULE);
+        User user = guard.requireActiveManagementAccount();
+        return ResponseEntity.ok(ApiResponse.success(notificationService.getAllNotifications(user.getSchoolId(), true)));
     }
 
     @GetMapping

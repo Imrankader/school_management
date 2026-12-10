@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
+import { notificationService } from '../../services/notificationService';
 import { scheduleService } from '../../services/scheduleService';
 import { authService } from '../../services/authService';
 import { studentService } from '../../services/studentService';
@@ -417,6 +419,7 @@ export const DailySchedulePage = () => {
           </table>
         </div>
       </div>
+      <ScheduleUpdates load={() => notificationService.getScheduleUpdates({ admin: true })} reloadKey={entries.length} />
     </div>
   );
 };

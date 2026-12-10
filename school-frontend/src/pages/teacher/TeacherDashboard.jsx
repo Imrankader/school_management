@@ -28,6 +28,7 @@ import {
 import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder';
 import { SESSION_OPTIONS } from '../../utils/sessionOptions';
 import { scheduleService } from '../../services/scheduleService';
+import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
 
 // The school day starts at 5 AM IST, and toISOString() is UTC, so it would still say "yesterday" until 5:30 AM.
 const localToday = () => {
@@ -670,6 +671,7 @@ export const TeacherDashboard = () => {
               </tbody>
             </table>
           </div>
+          <ScheduleUpdates load={() => notificationService.getScheduleUpdates()} reloadKey={activeTab} />
         </div>
       )}
 

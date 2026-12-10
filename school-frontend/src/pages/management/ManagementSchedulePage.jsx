@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
 import { managementPortalService } from '../../services/managementPortalService';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -75,6 +76,7 @@ export const ManagementSchedulePage = () => {
           </div>
         </div>
       ))}
+      <ScheduleUpdates load={() => managementPortalService.getScheduleUpdates()} reloadKey="mgmt" />
     </div>
   );
 };

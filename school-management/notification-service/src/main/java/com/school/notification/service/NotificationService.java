@@ -21,6 +21,27 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
 
+    /** Every Daily Schedule alert starts with this tag (ClassScheduleService adds it). */
+    public static final String SCHEDULE_TAG = "[Schedule]";
+
+    /**
+     * Older class-audience schedule alerts were saved without the tag, in ClassScheduleService#describe's
+     * fixed shape: "Maths scheduled for Class 10 (A) on 2026-11-27 (Morning Session, A Block)."
+     */
+    private static final java.util.regex.Pattern UNTAGGED_SCHEDULE_MESSAGE = java.util.regex.Pattern.compile(
+            "^.+ (scheduled|updated|cancelled) for .+ on \\d{4}-\\d{2}-\\d{2}( \\(.*\\))?\\.$");
+
+    /** Daily Schedule alerts belong to the Daily Schedule module only, never the Notifications module. */
+    public static boolean isScheduleMessage(String message) {
+        if (message == null) return false;
+        String m = message.trim();
+        return m.startsWith(SCHEDULE_TAG) || UNTAGGED_SCHEDULE_MESSAGE.matcher(m).matches();
+    }
+
+    private static boolean inModule(Notification n, boolean scheduleOnly) {
+        return isScheduleMessage(n.getMessage()) == scheduleOnly;
+    }
+
     public static String normalizeAudience(String audience) {
         if (audience == null || audience.trim().isEmpty()) {
             return "BOTH";
@@ -69,14 +90,25 @@ public class NotificationService {
 
     /** Admin views all notification history for their own school */
     public List<NotificationDTO> getAllNotifications(Long schoolId) {
+        return getAllNotifications(schoolId, false);
+    }
+
+    /** scheduleOnly = true: only Daily Schedule alerts; false: everything except them. */
+    public List<NotificationDTO> getAllNotifications(Long schoolId, boolean scheduleOnly) {
         return notificationRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId).stream()
+                .filter(n -> inModule(n, scheduleOnly))
                 .map(this::toDTO)
                 .toList();
     }
 
     /** Teachers/staff fetch notifications targeted at STAFF (or the legacy TEACHERS/BOTH values). */
     public List<NotificationDTO> getNotificationsForStaffRole(Long schoolId) {
+        return getNotificationsForStaffRole(schoolId, false);
+    }
+
+    public List<NotificationDTO> getNotificationsForStaffRole(Long schoolId, boolean scheduleOnly) {
         return notificationRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId).stream()
+                .filter(n -> inModule(n, scheduleOnly))
                 .filter(n -> matchesStaffAudience(n.getAudience()))
                 .map(this::toDTO)
                 .toList();
@@ -88,7 +120,13 @@ public class NotificationService {
      * own child when a notification carries a specific targetStudentId.
      */
     public List<NotificationDTO> getNotificationsForStudentRole(Long studentId, String className, Long schoolId) {
+        return getNotificationsForStudentRole(studentId, className, schoolId, false);
+    }
+
+    public List<NotificationDTO> getNotificationsForStudentRole(Long studentId, String className, Long schoolId,
+                                                                boolean scheduleOnly) {
         return notificationRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId).stream()
+                .filter(n -> inModule(n, scheduleOnly))
                 .filter(n -> matchesStudentAudience(n.getAudience(), className))
                 .filter(n -> n.getTargetStudentId() == null || n.getTargetStudentId().equals(studentId))
                 .map(this::toDTO)

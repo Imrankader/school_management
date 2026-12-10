@@ -43,7 +43,7 @@ public class ClassScheduleService {
         entry.setSchoolId(schoolId);
         ClassSchedule saved = scheduleRepository.save(entry);
         String msg = describe(saved, "scheduled") + ".";
-        notificationServiceClient.notifyClass(saved.getClassName(), msg, schoolId);
+        notificationServiceClient.notifyClass(saved.getClassName(), "[Schedule] " + msg, schoolId);
         if (saved.getTeacherName() != null && !saved.getTeacherName().isBlank()) {
             notificationServiceClient.notifyStaff("[Schedule] " + msg, schoolId);
         }
@@ -62,7 +62,7 @@ public class ClassScheduleService {
         existing.setTeacherName(updated.getTeacherName());
         ClassSchedule saved = scheduleRepository.save(existing);
         String msg = describe(saved, "updated") + ".";
-        notificationServiceClient.notifyClass(saved.getClassName(), msg, schoolId);
+        notificationServiceClient.notifyClass(saved.getClassName(), "[Schedule] " + msg, schoolId);
         if (saved.getTeacherName() != null && !saved.getTeacherName().isBlank()) {
             notificationServiceClient.notifyStaff("[Schedule] " + msg, schoolId);
         }
@@ -74,7 +74,7 @@ public class ClassScheduleService {
                 .orElseThrow(() -> new ResourceNotFoundException("ClassSchedule", "id", id));
         scheduleRepository.deleteById(id);
         String msg = describe(existing, "cancelled") + ".";
-        notificationServiceClient.notifyClass(existing.getClassName(), msg, schoolId);
+        notificationServiceClient.notifyClass(existing.getClassName(), "[Schedule] " + msg, schoolId);
         if (existing.getTeacherName() != null && !existing.getTeacherName().isBlank()) {
             notificationServiceClient.notifyStaff("[Schedule] " + msg, schoolId);
         }

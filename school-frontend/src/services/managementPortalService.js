@@ -76,6 +76,11 @@ export const managementPortalService = {
     return response.data;
   },
 
+  getScheduleUpdates: async () => {
+    const response = await api.get('/api/management/schedule/updates');
+    return response.data;
+  },
+
   getNotifications: async () => {
     const response = await api.get('/api/management/notifications');
     return response.data;

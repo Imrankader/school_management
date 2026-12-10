@@ -8,6 +8,7 @@ import { leaveService } from '../../services/leaveService';
 import { notificationService } from '../../services/notificationService';
 import { homeworkService } from '../../services/homeworkService';
 import { scheduleService } from '../../services/scheduleService';
+import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -902,6 +903,10 @@ export const ParentDashboard = () => {
               </tbody>
             </table>
           </div>
+          <ScheduleUpdates
+            load={() => notificationService.getScheduleUpdates({ className: child?.className })}
+            reloadKey={`${activeTab}-${child?.id}`}
+          />
         </div>
       )}
 
