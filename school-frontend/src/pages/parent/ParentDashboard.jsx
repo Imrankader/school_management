@@ -273,7 +273,10 @@ export const ParentDashboard = () => {
 
   // Chart data follows the same filters as the table — picking a subject shows its trend across
   // exams; picking an exam shows that exam's subjects; otherwise every graded entry is plotted.
+  // With "All Subjects", a "Total" row (a summary, not a subject) is left out of the graph so it
+  // does not tower over the real subjects; picking "Total" in the Subject filter still charts it.
   const chartData = useMemo(() => filteredMarks
+    .filter((m) => marksFilterSubject || (m.subjectName || '').trim().toLowerCase() !== 'total')
     .filter((m) => m.grade !== 'AB' && m.marksObtained !== null && m.marksObtained !== undefined && !isNaN(m.marksObtained))
     .map((m) => {
       const max = Number(m.maxMarks) || 100;
