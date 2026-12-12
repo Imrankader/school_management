@@ -160,6 +160,31 @@ public class StudentService {
         return out;
     }
 
+    /**
+     * Upcoming birthdays (today .. +7 days) of all active students in the school, for the teacher portal.
+     * Name, class, section and day/month only -- never the birth year or any other detail.
+     */
+    public List<java.util.Map<String, Object>> getSchoolBirthdays(Long schoolId, LocalDate today) {
+        List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Student s : studentRepository.findByIsActiveTrueAndSchoolId(schoolId)) {
+            if (s.getDateOfBirth() == null) continue;
+            Integer days = daysUntilBirthday(s.getDateOfBirth(), today);
+            if (days == null || days > CLASS_BIRTHDAY_WINDOW_DAYS) continue;
+            java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("id", s.getId());
+            row.put("name", s.getName());
+            row.put("className", s.getClassName());
+            row.put("section", s.getSection());
+            row.put("day", s.getDateOfBirth().getDayOfMonth());
+            row.put("month", s.getDateOfBirth().getMonthValue());
+            row.put("daysUntil", days);
+            out.add(row);
+        }
+        out.sort(java.util.Comparator.<java.util.Map<String, Object>, Integer>comparing(r -> (Integer) r.get("daysUntil"))
+                .thenComparing(r -> String.valueOf(r.get("name")), String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
     /** Days from today until the next birthday (0 = today); a 29 Feb birthday falls on 28 Feb in other years. */
     static Integer daysUntilBirthday(LocalDate dob, LocalDate today) {
         if (dob == null) return null;

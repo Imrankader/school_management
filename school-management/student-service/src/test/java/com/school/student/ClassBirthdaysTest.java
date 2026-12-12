@@ -65,4 +65,24 @@ public class ClassBirthdaysTest {
         assertEquals(1, rows.size());
         assertEquals(3, rows.get(0).get("daysUntil"));
     }
+
+    @Test
+    void teacherListCoversTheWholeSchoolWithinSevenDays() {
+        StudentRepository repo = Mockito.mock(StudentRepository.class);
+        StudentService service = new StudentService(repo, Mockito.mock(AcademicServiceClient.class));
+        Student a = s(1, "Today Kid", "A", LocalDate.of(2017, 12, 10));
+        Student b = s(2, "Soon Kid", "B", LocalDate.of(2015, 12, 14));
+        Student far = s(3, "Far Kid", "A", LocalDate.of(2015, 12, 31));
+        Student noDob = s(4, "No Dob", "A", null);
+        Mockito.when(repo.findByIsActiveTrueAndSchoolId(7L)).thenReturn(List.of(far, b, a, noDob));
+
+        List<Map<String, Object>> rows = service.getSchoolBirthdays(7L, LocalDate.of(2026, 12, 10));
+
+        assertEquals(2, rows.size());
+        assertEquals("Today Kid", rows.get(0).get("name"));
+        assertEquals("Class 3", rows.get(0).get("className"));
+        assertEquals("Soon Kid", rows.get(1).get("name"));
+        assertEquals(4, rows.get(1).get("daysUntil"));
+        assertFalse(rows.get(1).containsKey("dateOfBirth"), "the birth year must never be sent");
+    }
 }

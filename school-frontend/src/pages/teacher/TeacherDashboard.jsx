@@ -29,6 +29,7 @@ import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder
 import { SESSION_OPTIONS } from '../../utils/sessionOptions';
 import { scheduleService } from '../../services/scheduleService';
 import { ScheduleUpdates } from '../../components/schedule/ScheduleUpdates';
+import { SchoolBirthdays } from '../../components/teacher/SchoolBirthdays';
 
 // The school day starts at 5 AM IST, and toISOString() is UTC, so it would still say "yesterday" until 5:30 AM.
 const localToday = () => {
@@ -106,7 +107,7 @@ export const TeacherDashboard = () => {
   useEffect(() => {
     if (togglesLoading) return;
     if (isEnabled(activeTab.toUpperCase())) return;
-    const fallback = ['homework', 'leave', 'holidays', 'board_results', 'notifications', 'schedule'].find((t) => isEnabled(t.toUpperCase()));
+    const fallback = ['homework', 'leave', 'holidays', 'board_results', 'notifications', 'schedule', 'birthdays'].find((t) => isEnabled(t.toUpperCase()));
     if (fallback) setActiveTab(fallback);
   }, [togglesLoading, isEnabled, activeTab]);
 
@@ -366,7 +367,18 @@ export const TeacherDashboard = () => {
             <Sun size={16} /> Holidays Calendar ({holidays.length})
           </button>
         )}
+        {isEnabled('BIRTHDAYS') && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('birthdays')}
+            className={`btn btn-sm ${activeTab === 'birthdays' ? 'btn-primary' : 'btn-secondary'}`}
+          >
+            Birthdays
+          </button>
+        )}
       </div>
+
+      {activeTab === 'birthdays' && isEnabled('BIRTHDAYS') && <SchoolBirthdays />}
 
       {/* Tab 1: Homework */}
       {activeTab === 'homework' && isEnabled('HOMEWORK') && (

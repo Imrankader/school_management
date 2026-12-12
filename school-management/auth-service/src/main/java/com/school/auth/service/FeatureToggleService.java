@@ -31,6 +31,7 @@ public class FeatureToggleService {
         teacher.put("SCHEDULE", "Daily Schedule");
         teacher.put("BOARD_RESULTS", "Board Results");
         teacher.put("NOTIFICATIONS", "Announcements");
+        teacher.put("BIRTHDAYS", "Birthdays");
         MODULE_REGISTRY.put("TEACHER", teacher);
 
         Map<String, String> parent = new LinkedHashMap<>();

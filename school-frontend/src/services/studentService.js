@@ -7,6 +7,12 @@ export const studentService = {
     return response.data;
   },
 
+  /** Teacher portal: upcoming birthdays (today .. 7 days) of the school's students. */
+  getSchoolBirthdays: async () => {
+    const response = await api.get('/api/students/school-birthdays');
+    return response.data;
+  },
+
   getAllStudents: async (params = {}) => {
     const response = await api.get('/api/students', { params });
     return response.data;
