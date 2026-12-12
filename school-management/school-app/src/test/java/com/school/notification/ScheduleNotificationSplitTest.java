@@ -49,4 +49,20 @@ class ScheduleNotificationSplitTest {
         assertThat(service.getNotificationsForStudentRole(99L, "Class 10", 7L)).extracting("id").containsExactly(4L);
         assertThat(service.getNotificationsForStudentRole(99L, "Class 10", 7L, true)).extracting("id").containsExactly(2L, 3L);
     }
+
+    @Test
+    void automaticLeaveAlertsStayOutOfNotifications() {
+        assertThat(NotificationService.isLeaveMessage("Ravi is on leave on 2026-12-10 (Morning): Fever")).isTrue();
+        assertThat(NotificationService.isLeaveMessage("Mrs Devi has requested leave on 2026-12-10 to 2026-12-11: Wedding")).isTrue();
+        assertThat(NotificationService.isLeaveMessage("Holiday tomorrow. Staff leave is not allowed.")).isFalse();
+
+        NotificationRepository repo = Mockito.mock(NotificationRepository.class);
+        Mockito.when(repo.findBySchoolIdOrderByCreatedAtDesc(7L)).thenReturn(List.of(
+                n(1, "ADMIN", "Mrs Devi has requested leave on 2026-12-10: Wedding"),
+                n(2, "ALL_STUDENTS", "Ravi is on leave on 2026-12-10: Fever"),
+                n(3, "ALL_STUDENTS,STAFF", "Holiday tomorrow.")));
+        NotificationService service = new NotificationService(repo);
+        assertThat(service.getAllNotifications(7L)).extracting("id").containsExactly(3L);
+        assertThat(service.getNotificationsForStudentRole(99L, "Class 10", 7L)).extracting("id").containsExactly(3L);
+    }
 }

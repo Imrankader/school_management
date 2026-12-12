@@ -38,8 +38,19 @@ public class NotificationService {
         return m.startsWith(SCHEDULE_TAG) || UNTAGGED_SCHEDULE_MESSAGE.matcher(m).matches();
     }
 
+    /** Automatic leave alerts ("X is on leave on ...", "X has requested leave on ...") live in Leave Records only. */
+    private static final java.util.regex.Pattern LEAVE_MESSAGE = java.util.regex.Pattern.compile(
+            "^.+ (is on leave on|has requested leave on) \\d{4}-\\d{2}-\\d{2}.*$", java.util.regex.Pattern.DOTALL);
+
+    public static boolean isLeaveMessage(String message) {
+        return message != null && LEAVE_MESSAGE.matcher(message.trim()).matches();
+    }
+
+    /** scheduleOnly: Daily Schedule alerts only. Otherwise the Notifications module: what the school sent,
+     *  without the automatic Daily Schedule or leave alerts. */
     private static boolean inModule(Notification n, boolean scheduleOnly) {
-        return isScheduleMessage(n.getMessage()) == scheduleOnly;
+        String m = n.getMessage();
+        return scheduleOnly ? isScheduleMessage(m) : !isScheduleMessage(m) && !isLeaveMessage(m);
     }
 
     public static String normalizeAudience(String audience) {
