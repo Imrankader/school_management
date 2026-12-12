@@ -103,6 +103,44 @@ public class ManagementAttendanceController {
             absentees.add(row);
         }
 
+        // People on recorded leave that day count as absent too, even if no ABSENT mark was saved.
+        java.util.Set<String> listed = new java.util.HashSet<>();
+        absentees.forEach(r -> listed.add(r.get("personType") + ":" + r.get("personId")));
+        if (types.contains(PersonType.STUDENT)) {
+            for (LeaveRecordDTO l : attendanceService.getAllLeaveRecordsEnriched(schoolId)) {
+                LocalDate from = l.getStartDate() != null ? l.getStartDate() : l.getLeaveDate();
+                LocalDate to = l.getEndDate() != null ? l.getEndDate() : from;
+                if (from == null || date.isBefore(from) || date.isAfter(to)) continue;
+                if (!listed.add(PersonType.STUDENT + ":" + l.getStudentId())) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("personType", PersonType.STUDENT);
+                row.put("personId", l.getStudentId());
+                row.put("name", l.getStudentName());
+                row.put("admissionNumber", l.getAdmissionNumber());
+                row.put("className", l.getClassName());
+                row.put("section", l.getSection());
+                row.put("reason", l.getReason());
+                row.put("onLeave", true);
+                absentees.add(row);
+            }
+        }
+        if (types.contains(PersonType.TEACHER)) {
+            for (TeacherLeaveRequest l : attendanceService.getAllTeacherLeave(schoolId)) {
+                if (l.getStartDate() == null || date.isBefore(l.getStartDate())
+                        || (l.getEndDate() != null && date.isAfter(l.getEndDate()))) continue;
+                if (!listed.add(PersonType.TEACHER + ":" + l.getTeacherId())) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("personType", PersonType.TEACHER);
+                row.put("personId", l.getTeacherId());
+                row.put("name", l.getTeacherName());
+                row.put("className", l.getAssignedClass());
+                row.put("section", l.getAssignedSection());
+                row.put("reason", l.getReason());
+                row.put("onLeave", true);
+                absentees.add(row);
+            }
+        }
+
         Map<String, Object> body = new HashMap<>();
         body.put("present", present);
         body.put("absent", absent);

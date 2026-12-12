@@ -73,7 +73,7 @@ export const ManagementAttendancePage = () => {
         <div className="table-responsive">
           <table className="table">
             <thead>
-              <tr><th>Name</th><th>Type</th><th>Admission No.</th><th>Class</th><th>Section</th></tr>
+              <tr><th>Name</th><th>Type</th><th>Admission No.</th><th>Class</th><th>Section</th><th>Reason</th></tr>
             </thead>
             <tbody>
               {!loading && absentees.map((a) => (
@@ -83,6 +83,7 @@ export const ManagementAttendancePage = () => {
                   <td>{a.admissionNumber || '-'}</td>
                   <td>{a.className ? toDisplayClassName(a.className) : '-'}</td>
                   <td>{a.section || '-'}</td>
+                  <td>{a.onLeave ? `On leave${a.reason ? ': ' + a.reason : ''}` : 'Marked absent'}</td>
                 </tr>
               ))}
             </tbody>
