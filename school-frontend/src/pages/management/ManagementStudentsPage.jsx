@@ -23,6 +23,17 @@ export const ManagementStudentsPage = () => {
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [sectionOptions, setSectionOptions] = useState([]);
+
+  // Sections the school's students actually use in the chosen class.
+  useEffect(() => {
+    if (!className) { setSectionOptions([]); return; }
+    let active = true;
+    managementPortalService.getStudentSections(className)
+      .then((res) => { if (active) setSectionOptions(res?.data || []); })
+      .catch(() => { if (active) setSectionOptions([]); });
+    return () => { active = false; };
+  }, [className]);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +73,7 @@ export const ManagementStudentsPage = () => {
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '140px' }}>
           <label className="form-label">Class</label>
-          <select className="form-select" value={className} onChange={handleFilterChange(setClassName)}>
+          <select className="form-select" value={className} onChange={(e) => { setClassName(e.target.value); setSection(''); setPage(1); }}>
             <option value="">All Classes</option>
             {CLASS_CONFIG.map((c) => (
               <option key={c.internalValue} value={c.internalValue}>{c.displayLabel}</option>
@@ -71,7 +82,10 @@ export const ManagementStudentsPage = () => {
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '120px' }}>
           <label className="form-label">Section</label>
-          <input className="form-input" value={section} onChange={handleFilterChange(setSection)} placeholder="Section" />
+          <select className="form-select" value={section} onChange={handleFilterChange(setSection)} disabled={!className}>
+            <option value="">{className ? 'All Sections' : 'Select class first'}</option>
+            {sectionOptions.map((s) => (<option key={s} value={s}>{s}</option>))}
+          </select>
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '140px' }}>
           <label className="form-label">Status</label>

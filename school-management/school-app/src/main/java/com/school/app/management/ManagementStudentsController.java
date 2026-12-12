@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -87,5 +88,14 @@ public class ManagementStudentsController {
         data.put("pagination", pagination);
 
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /** Sections this school's own students actually use in a class -- feeds the Section dropdown. */
+    @GetMapping("/sections")
+    public ResponseEntity<ApiResponse<List<String>>> sections(@RequestParam("className") String className) {
+        guard.requirePermission(ManagementPermission.MGMT_STUDENTS);
+        User user = guard.requireActiveManagementAccount();
+        return ResponseEntity.ok(ApiResponse.success(
+                studentService.getDistinctSectionsForClass(className, user.getSchoolId())));
     }
 }

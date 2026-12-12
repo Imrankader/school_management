@@ -21,6 +21,11 @@ export const managementPortalService = {
     return response.data;
   },
 
+  getStudentSections: async (className) => {
+    const response = await api.get('/api/management/students/sections', { params: { className } });
+    return response.data;
+  },
+
   getStaff: async () => {
     const response = await api.get('/api/management/staff');
     return response.data;
