@@ -182,9 +182,22 @@ export const AdminDashboard = () => {
         .sort((a, b) => a.daysUntil - b.daysUntil || (a.name || '').localeCompare(b.name || ''));
       const birthdayPeople = allBirthdays.filter((p) => p.daysUntil <= 1);
 
+      // People on leave TODAY (a leave covers every day from its start to its end), one count per person.
+      const nowD = new Date();
+      const todayIso = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+      const coversToday = (l) => {
+        const from = String(l.startDate || l.leaveDate || '').slice(0, 10);
+        const to = String(l.endDate || l.startDate || l.leaveDate || '').slice(0, 10);
+        return !!from && from <= todayIso && todayIso <= to;
+      };
+      const onLeaveToday = new Set([
+        ...leavesList.filter(coversToday).map((l) => `S${l.studentId ?? l.studentName ?? l.id}`),
+        ...teacherLeavesList.filter(coversToday).map((l) => `T${l.teacherId ?? l.teacherName ?? l.id}`),
+      ]);
+
       setStats({
         studentsCount: totalStudentsCount || studentsList.length,
-        pendingLeaves: leavesList.length + teacherLeavesList.length,
+        pendingLeaves: onLeaveToday.size,
       });
 
       // Only exams that haven't happened yet, soonest first (not just the first four rows).
@@ -355,9 +368,9 @@ export const AdminDashboard = () => {
 
         <div className="stat-card">
           <div>
-            <div className="stat-label">Leave records</div>
+            <div className="stat-label">On leave today</div>
             <div className="stat-value">{loading ? '\u2014' : stats.pendingLeaves.toLocaleString('en-IN')}</div>
-            <div className="stat-subtext">Student and staff leaves on record</div>
+            <div className="stat-subtext">Students and staff on leave today</div>
           </div>
           <div className="stat-icon amber"><FileText size={20} /></div>
         </div>
