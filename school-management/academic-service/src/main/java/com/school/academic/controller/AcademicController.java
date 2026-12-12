@@ -456,7 +456,7 @@ public class AcademicController {
             @PathVariable("id") Long id,
             @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        verifyBoardResultRole(authHeader, true);
+        verifySuperAdminOnly(authHeader);
         academicService.deleteBoardResult(id, resolveSchoolId(authHeader, schoolIdParam));
         return ResponseEntity.ok(ApiResponse.success("Board result deleted", null));
     }
@@ -480,6 +480,16 @@ public class AcademicController {
      * explicit schoolId param — see the 2-arg {@link #resolveSchoolId}), alongside the existing
      * Admin/Teacher access every other endpoint here already allows via verifyStaffRole/verifyAdminRole.
      */
+    /** Board results are permanent: only a Super Admin may delete one. */
+    private void verifySuperAdminOnly(String authHeader) {
+        if (authHeader == null) return;
+        String token = jwtDecoder.extractRaw(authHeader);
+        if (token != null && jwtDecoder.isValidToken(token)
+                && !"SUPER_ADMIN".equals(normalizeRole(jwtDecoder.getRole(token)))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only Super Admin can delete board results.");
+        }
+    }
+
     private void verifyBoardResultRole(String authHeader, boolean adminOnly) {
         if (authHeader == null) return;
         String token = jwtDecoder.extractRaw(authHeader);

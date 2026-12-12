@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
+
+ * Board results are permanent: they are backed up with the school's data but never counted or cleared here --
+ * only a Super Admin deleting a result removes it.
  * Marks, homework, the daily schedule and board results for the school-wide "back up, then clear all data" action.
  * The setup lists (classes, subjects, exams) stay, so marks can be uploaded again straight away. Board results
  * entered by Super Admin for every school (no school) are not this school's data and are never touched.
@@ -43,7 +46,6 @@ public class AcademicSchoolData implements SchoolDataModule {
         counts.put(MARKS, markRepository.countBySchoolId(schoolId));
         counts.put(HOMEWORK, homeworkRepository.countBySchoolId(schoolId));
         counts.put(SCHEDULE, classScheduleRepository.countBySchoolId(schoolId));
-        counts.put(BOARD_RESULTS, boardResultRepository.countBySchoolId(schoolId));
         return counts;
     }
 
@@ -73,7 +75,6 @@ public class AcademicSchoolData implements SchoolDataModule {
         deleted.put(MARKS, (long) markRepository.deleteAllBySchoolId(schoolId));
         deleted.put(HOMEWORK, (long) homeworkRepository.deleteAllBySchoolId(schoolId));
         deleted.put(SCHEDULE, (long) classScheduleRepository.deleteAllBySchoolId(schoolId));
-        deleted.put(BOARD_RESULTS, boardResultRepository.deleteBySchoolId(schoolId));
         return deleted;
     }
 }

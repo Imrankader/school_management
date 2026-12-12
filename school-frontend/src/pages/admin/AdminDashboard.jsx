@@ -605,7 +605,7 @@ export const AdminDashboard = () => {
               </div>
             )}
             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Kept: admin and teacher logins, module settings, and the class, subject, exam and leave-reason lists.
+              Kept: admin and teacher logins, module settings, board results, and the class, subject, exam and leave-reason lists.
             </div>
             {backupState === 'done' && (
               <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
