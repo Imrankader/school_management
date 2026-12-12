@@ -136,10 +136,6 @@ export const StudentsOnLeavePage = () => {
           <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Total on Leave</div>
         </div>
         <div className="card" style={{ padding: '1rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--warning)' }}>{byClass.length}</div>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Classes Affected</div>
-        </div>
-        <div className="card" style={{ padding: '1rem', textAlign: 'center' }}>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--success)' }}>{sessionCounts['Full Day']}</div>
           <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Full Day</div>
         </div>
