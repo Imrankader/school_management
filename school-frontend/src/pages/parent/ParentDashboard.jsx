@@ -26,6 +26,7 @@ import {
 import { useFeatureToggles } from '../../hooks/useFeatureToggles';
 import { BoardResultsView } from '../../components/common/BoardResultsView';
 import { SESSION_OPTIONS } from '../../utils/sessionOptions';
+import { TOTAL_SUBJECT, buildTotalRows, isTotalSubject } from '../../utils/totalMarks';
 import {
   User,
   DollarSign,
@@ -244,7 +245,9 @@ export const ParentDashboard = () => {
   const totalPending = fees.reduce((acc, f) => acc + parseFloat(f.pendingAmount || 0), 0);
 
   // Absent entries (grade "AB") are stored with 0 marks; they must not pull the average down
-  const gradedMarks = marks.filter((m) => m.grade !== 'AB' && m.marksObtained !== null && m.marksObtained !== undefined && !isNaN(m.marksObtained));
+  // A Total is never mixed in with subjects: it only shows when picked in the Subject filter.
+  const subjectMarks = marks.filter((m) => !isTotalSubject(m));
+  const gradedMarks = subjectMarks.filter((m) => m.grade !== 'AB' && m.marksObtained !== null && m.marksObtained !== undefined && !isNaN(m.marksObtained));
   const examsEvaluated = new Set(gradedMarks.map((m) => m.examName || m.examId)).size;
   const avgScore = gradedMarks.length > 0
     ? (gradedMarks.reduce((acc, m) => acc + (Number(m.marksObtained) / (Number(m.maxMarks) || 100)) * 100, 0) / gradedMarks.length).toFixed(1)
@@ -265,20 +268,20 @@ export const ParentDashboard = () => {
   const [marksFilterSubject, setMarksFilterSubject] = useState('');
 
   const examOptions = useMemo(() => [...new Set(marks.map((m) => m.examName).filter(Boolean))].sort(), [marks]);
-  const subjectOptions = useMemo(() => [...new Set(marks.map((m) => m.subjectName).filter(Boolean))].sort(), [marks]);
+  const subjectOptions = useMemo(() => [...new Set(marks.filter((m) => !isTotalSubject(m)).map((m) => m.subjectName).filter(Boolean))].sort(), [marks]);
 
-  const filteredMarks = useMemo(() => marks.filter((m) => {
-    if (marksFilterExam && m.examName !== marksFilterExam) return false;
-    if (marksFilterSubject && m.subjectName !== marksFilterSubject) return false;
-    return true;
-  }), [marks, marksFilterExam, marksFilterSubject]);
+  const filteredMarks = useMemo(() => {
+    const subjects = marks.filter((m) => !isTotalSubject(m));
+    // "Total" = one row per exam, the sum of that exam's subject marks.
+    const rows = marksFilterSubject === TOTAL_SUBJECT
+      ? buildTotalRows(subjects)
+      : subjects.filter((m) => !marksFilterSubject || m.subjectName === marksFilterSubject);
+    return rows.filter((m) => !marksFilterExam || m.examName === marksFilterExam);
+  }, [marks, marksFilterExam, marksFilterSubject]);
 
   // Chart data follows the same filters as the table — picking a subject shows its trend across
   // exams; picking an exam shows that exam's subjects; otherwise every graded entry is plotted.
-  // With "All Subjects", a "Total" row (a summary, not a subject) is left out of the graph so it
-  // does not tower over the real subjects; picking "Total" in the Subject filter still charts it.
   const chartData = useMemo(() => filteredMarks
-    .filter((m) => marksFilterSubject || (m.subjectName || '').trim().toLowerCase() !== 'total')
     .filter((m) => m.grade !== 'AB' && m.marksObtained !== null && m.marksObtained !== undefined && !isNaN(m.marksObtained))
     .map((m) => {
       const max = Number(m.maxMarks) || 100;
@@ -718,6 +721,7 @@ export const ParentDashboard = () => {
               >
                 <option value="">All Subjects</option>
                 {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+                {subjectOptions.length > 0 && <option value={TOTAL_SUBJECT}>Total</option>}
               </select>
               <span className="badge badge-primary">
                 Avg: {avgScore !== '—' ? `${avgScore}%` : '—'}
@@ -810,7 +814,14 @@ export const ParentDashboard = () => {
                     return (
                       <tr key={m.id || idx}>
                         <td style={{ fontWeight: 600 }}>{m.examName}</td>
-                        <td>{m.subjectName}</td>
+                        <td>
+                          {m.subjectName}
+                          {m.isTotal && (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                              {m.subjectCount} subject{m.subjectCount === 1 ? '' : 's'}
+                            </div>
+                          )}
+                        </td>
                         <td style={{ fontWeight: 700, fontSize: '0.925rem' }}>
                           {m.marksObtained !== null ? m.marksObtained : '—'}
                         </td>
@@ -821,7 +832,9 @@ export const ParentDashboard = () => {
                             {m.grade || '—'}
                           </span>
                         </td>
-                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{m.remarks || '—'}</td>
+                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{m.isTotal
+                          ? (m.absentCount > 0 ? `Absent in ${m.absentCount} subject${m.absentCount === 1 ? '' : 's'}` : '—')
+                          : (m.remarks || '—')}</td>
                       </tr>
                     );
                   })

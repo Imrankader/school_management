@@ -23,6 +23,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { CLASS_CONFIG, toDisplayClassName, compareAcademicClasses } from '../../utils/academicClassOrder';
+import { TOTAL_SUBJECT, buildTotalRows } from '../../utils/totalMarks';
 
 const BULK_SUBJECTS_STORAGE_KEY = 'marks.bulkTemplateSubjectIds';
 
@@ -40,48 +41,6 @@ const classKeyOf = (className) => {
 };
 const sectionKeyOf = (section) => (section ? String(section).trim().replace(/^section\s*/i, '').trim().toUpperCase() : '');
 const sameIds = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
-
-// Marks View "Filter Subject" value for the Total option. "Total" is worked out on the page (the sum of each
-// student's subject marks for an exam), never stored as a subject, so it can't be double-counted in averages
-// or show up as a subject elsewhere (Enter Marks, Parent portal).
-const TOTAL_SUBJECT = '__TOTAL__';
-
-// Folds one-row-per-subject mark records into one Total row per student and exam.
-const buildTotalRows = (marks) => {
-  const byStudentExam = new Map();
-  marks.forEach((m) => {
-    const key = `${m.studentId}|${m.examId ?? m.examName}`;
-    let t = byStudentExam.get(key);
-    if (!t) {
-      t = {
-        id: `total-${key}`,
-        isTotal: true,
-        studentId: m.studentId,
-        admissionNumber: m.admissionNumber,
-        studentName: m.studentName,
-        className: m.className,
-        section: m.section,
-        examName: m.examName,
-        subjectName: 'Total',
-        marksObtained: 0,
-        maxMarks: 0,
-        subjectCount: 0,
-        absentCount: 0,
-      };
-      byStudentExam.set(key, t);
-    }
-    t.marksObtained += Number(m.marksObtained || 0);
-    t.maxMarks += Number(m.maxMarks || 100);
-    t.subjectCount += 1;
-    if (m.grade === 'AB') t.absentCount += 1;
-  });
-  const round2 = (n) => Math.round(n * 100) / 100;
-  return [...byStudentExam.values()].map((t) => ({
-    ...t,
-    marksObtained: round2(t.marksObtained),
-    maxMarks: round2(t.maxMarks),
-  }));
-};
 
 export const MarksPage = () => {
   const { user, isAdmin, isTeacher } = useAuth();
