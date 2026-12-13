@@ -126,8 +126,9 @@ public class ManagementAttendanceController {
         }
         if (types.contains(PersonType.TEACHER)) {
             for (TeacherLeaveRequest l : attendanceService.getAllTeacherLeave(schoolId)) {
-                if (l.getStartDate() == null || date.isBefore(l.getStartDate())
-                        || (l.getEndDate() != null && date.isAfter(l.getEndDate()))) continue;
+                LocalDate from = l.getStartDate();
+                LocalDate to = l.getEndDate() != null ? l.getEndDate() : from; // no end date = one day
+                if (from == null || date.isBefore(from) || date.isAfter(to)) continue;
                 if (!listed.add(PersonType.TEACHER + ":" + l.getTeacherId())) continue;
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("personType", PersonType.TEACHER);

@@ -7,6 +7,8 @@ import com.school.auth.repository.ManagementPermissionRepository;
 import com.school.auth.repository.SchoolRepository;
 import com.school.auth.repository.UserRepository;
 import com.school.attendance.dto.AttendanceDTO;
+import com.school.attendance.entity.TeacherLeaveRequest;
+import com.school.attendance.repository.TeacherLeaveRequestRepository;
 import com.school.attendance.service.AttendanceService;
 import com.school.common.enums.AttendanceStatus;
 import com.school.common.enums.PersonType;
@@ -43,6 +45,7 @@ class ManagementAttendanceControllerTest {
     @Autowired ManagementPermissionRepository permissionRepository;
     @Autowired StudentService studentService;
     @Autowired AttendanceService attendanceService;
+    @Autowired TeacherLeaveRequestRepository teacherLeaveRepository;
 
     private void loginAs(String email) {
         var auth = new UsernamePasswordAuthenticationToken(email, null, List.of());
@@ -138,6 +141,35 @@ class ManagementAttendanceControllerTest {
         } finally {
             studentService.deleteStudent(absentKid.getId(), school.getId());
             studentService.deleteStudent(presentKid.getId(), school.getId());
+        }
+    }
+
+    /** A teacher leave saved without an end date is a single day, not leave forever. */
+    @Test
+    void teacherLeaveWithoutEndDateCountsOnlyOnItsStartDate() throws Exception {
+        School school = schoolRepository.save(School.builder().name("MgmtAttendanceSchool").build());
+        User mgmt = userRepository.save(User.builder().name("Mgmt Attendance").email("mgmt-attendance@example.com")
+                .password("x").role(Role.SCHOOL_MANAGEMENT).status("ACTIVE").schoolId(school.getId()).build());
+        permissionRepository.save(ManagementPermission.builder()
+                .userId(mgmt.getId()).permissionKey(ManagementPermission.MGMT_ATTENDANCE).allowed(true).build());
+        loginAs(mgmt.getEmail());
+
+        LocalDate day = LocalDate.of(2001, 2, 15);
+        TeacherLeaveRequest request = new TeacherLeaveRequest();
+        request.setLeaveDate(day);
+        request.setReason("Synthetic");
+        TeacherLeaveRequest saved = attendanceService.submitTeacherLeave(987654L, "Synthetic Teacher",
+                "Class 3", "B", request, school.getId());
+
+        try {
+            mockMvc.perform(get("/api/management/attendance").param("date", day.toString()).param("personType", "TEACHER"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.absentees.length()").value(1));
+            mockMvc.perform(get("/api/management/attendance").param("date", day.plusDays(1).toString()).param("personType", "TEACHER"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.absentees.length()").value(0));
+        } finally {
+            teacherLeaveRepository.deleteById(saved.getId());
         }
     }
 }
