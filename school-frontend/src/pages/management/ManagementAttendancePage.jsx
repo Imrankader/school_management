@@ -2,7 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { managementPortalService } from '../../services/managementPortalService';
 import { toDisplayClassName } from '../../utils/academicClassOrder';
 
-const today = () => new Date().toISOString().slice(0, 10);
+// Local calendar date: toISOString() is UTC and gives yesterday before 5:30 AM in India.
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Leave saved without an end date is a single day.
+const startOf = (l) => l.startDate || l.leaveDate || '';
+const endOf = (l) => l.endDate || startOf(l);
 
 // Read-only Attendance page (business-modules plan, Task 3): daily attendance plus a leave
 // table (student + staff), both under the single MGMT_ATTENDANCE permission.
@@ -42,8 +50,11 @@ export const ManagementAttendancePage = () => {
   }, []);
 
   const absentees = attendance?.absentees || [];
-  const studentLeave = leave?.studentLeave || [];
-  const staffLeave = leave?.staffLeave || [];
+  const coversDate = (l) => startOf(l) <= date && date <= endOf(l);
+  const studentLeave = (leave?.studentLeave || []).filter(coversDate);
+  const staffLeave = (leave?.staffLeave || []).filter(coversDate);
+  const showStudents = personType !== 'TEACHER';
+  const showStaff = personType !== 'STUDENT';
 
   return (
     <div>
@@ -92,7 +103,8 @@ export const ManagementAttendancePage = () => {
         {!loading && absentees.length === 0 && <div className="empty-state"><div className="empty-state-title">No one was marked absent on this date</div></div>}
       </div>
 
-      <h2 style={{ fontSize: '1rem', fontWeight: 650, color: 'var(--text-main)', marginBottom: '0.75rem' }}>Student Leave</h2>
+      {showStudents && (<>
+      <h2 style={{ fontSize: '1rem', fontWeight: 650, color: 'var(--text-main)', marginBottom: '0.75rem' }}>Student Leave on {date}</h2>
       <div className="table-container" style={{ marginBottom: '1.5rem' }}>
         <div className="table-responsive">
           <table className="table">
@@ -104,18 +116,20 @@ export const ManagementAttendancePage = () => {
                 <tr key={l.recordId || l.id}>
                   <td>{l.studentName}</td>
                   <td>{toDisplayClassName(l.className)} {l.section}</td>
-                  <td>{l.startDate || l.leaveDate}</td>
-                  <td>{l.endDate || l.leaveDate}</td>
+                  <td>{startOf(l)}</td>
+                  <td>{endOf(l)}</td>
                   <td>{l.reason}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {studentLeave.length === 0 && <div className="empty-state"><div className="empty-state-title">No student leave records</div></div>}
+        {studentLeave.length === 0 && <div className="empty-state"><div className="empty-state-title">No student leave on this date</div></div>}
       </div>
+      </>)}
 
-      <h2 style={{ fontSize: '1rem', fontWeight: 650, color: 'var(--text-main)', marginBottom: '0.75rem' }}>Staff Leave</h2>
+      {showStaff && (<>
+      <h2 style={{ fontSize: '1rem', fontWeight: 650, color: 'var(--text-main)', marginBottom: '0.75rem' }}>Staff Leave on {date}</h2>
       <div className="table-container">
         <div className="table-responsive">
           <table className="table">
@@ -126,16 +140,17 @@ export const ManagementAttendancePage = () => {
               {staffLeave.map((l) => (
                 <tr key={l.id}>
                   <td>{l.teacherName}</td>
-                  <td>{l.startDate}</td>
-                  <td>{l.endDate}</td>
+                  <td>{startOf(l)}</td>
+                  <td>{endOf(l)}</td>
                   <td>{l.reason}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {staffLeave.length === 0 && <div className="empty-state"><div className="empty-state-title">No staff leave records</div></div>}
+        {staffLeave.length === 0 && <div className="empty-state"><div className="empty-state-title">No staff leave on this date</div></div>}
       </div>
+      </>)}
     </div>
   );
 };

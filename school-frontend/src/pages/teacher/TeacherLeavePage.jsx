@@ -3,7 +3,7 @@ import { leaveService } from '../../services/leaveService';
 import { useToast } from '../../context/ToastContext';
 import { useFeatureToggles } from '../../hooks/useFeatureToggles';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
-import { toDisplayClassName } from '../../utils/academicClassOrder';
+import { toDisplayClassName, isClassMatch, CLASS_CONFIG } from '../../utils/academicClassOrder';
 import { FileText, Search, RefreshCw, AlertCircle, X } from 'lucide-react';
 
 const localToday = () => {
@@ -16,6 +16,8 @@ export const TeacherLeavePage = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDate, setFilterDate] = useState(localToday());
+  const [filterClass, setFilterClass] = useState('');
+  const [filterSection, setFilterSection] = useState('');
   const { addToast } = useToast();
   const { isEnabled, loading: togglesLoading } = useFeatureToggles('TEACHER');
 
@@ -55,9 +57,19 @@ export const TeacherLeavePage = () => {
     }
   };
 
+  // Only offer sections that actually have leave records (for the chosen class).
+  const sectionOptions = [...new Set(
+    leaveRecords
+      .filter((r) => !filterClass || isClassMatch(r.className, filterClass))
+      .map((r) => (r.section || '').trim().toUpperCase())
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b));
+
   const filtered = leaveRecords.filter((r) => {
     const ld = r.leaveDate || r.startDate || '';
     if (filterDate && ld !== filterDate) return false;
+    if (filterClass && !isClassMatch(r.className, filterClass)) return false;
+    if (filterSection && (r.section || '').trim().toUpperCase() !== filterSection) return false;
 
     const term = searchTerm.toLowerCase().trim();
     if (!term) return true;
@@ -81,7 +93,7 @@ export const TeacherLeavePage = () => {
     );
   });
 
-  const hasFilter = filterDate !== localToday() || searchTerm;
+  const hasFilter = filterDate !== localToday() || searchTerm || filterClass || filterSection;
 
   if (!togglesLoading && !isEnabled('LEAVE')) {
     return (
@@ -128,7 +140,7 @@ export const TeacherLeavePage = () => {
         </div>
       </div>
 
-      {/* Search & Date Toolbar */}
+      {/* Search, Class, Section & Date Toolbar */}
       <div
         className="card"
         style={{
@@ -149,6 +161,30 @@ export const TeacherLeavePage = () => {
           onChange={(e) => setSearchTerm(e.target.value)}
           style={{ flex: 1, minWidth: '180px', border: 'none', padding: '0.25rem 0', boxShadow: 'none' }}
         />
+        <select
+          className="form-select"
+          value={filterClass}
+          onChange={(e) => { setFilterClass(e.target.value); setFilterSection(''); }}
+          style={{ width: 'auto' }}
+          aria-label="Filter by class"
+        >
+          <option value="">All Classes</option>
+          {CLASS_CONFIG.map((c) => (
+            <option key={c.internalValue} value={c.internalValue}>{c.displayLabel}</option>
+          ))}
+        </select>
+        <select
+          className="form-select"
+          value={filterSection}
+          onChange={(e) => setFilterSection(e.target.value)}
+          style={{ width: 'auto' }}
+          aria-label="Filter by section"
+        >
+          <option value="">All Sections</option>
+          {sectionOptions.map((sec) => (
+            <option key={sec} value={sec}>{sec}</option>
+          ))}
+        </select>
         <input
           type="date"
           className="form-input"
@@ -161,7 +197,7 @@ export const TeacherLeavePage = () => {
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => { setFilterDate(localToday()); setSearchTerm(''); }}
+            onClick={() => { setFilterDate(localToday()); setSearchTerm(''); setFilterClass(''); setFilterSection(''); }}
           >
             <X size={13} /> Reset
           </button>
@@ -196,10 +232,10 @@ export const TeacherLeavePage = () => {
                 <td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem 1.5rem' }}>
                   <FileText size={32} style={{ opacity: 0.35, display: 'block', margin: '0 auto 0.5rem' }} />
                   <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {hasFilter ? 'No leave records match your filters.' : 'No student leave records for this school yet.'}
+                    {leaveRecords.length === 0 ? 'No student leave records for this school yet.' : 'No leave records match your filters.'}
                   </div>
                   <div style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>
-                    {hasFilter ? 'Try a different date or clear the filters.' : 'Leave submissions by parents will appear here automatically.'}
+                    {leaveRecords.length === 0 ? 'Leave submissions by parents will appear here automatically.' : 'Try a different date, class or section.'}
                   </div>
                 </td>
               </tr>
