@@ -111,6 +111,35 @@ public class AuthController {
     }
 
     /**
+     * GET /api/auth/staff-birthdays — upcoming (next 7 days) teacher/admin birthdays of the caller's school,
+     * name + role + day/month only. ADMIN and TEACHER (enforced by the perimeter security config); the teacher
+     * portal shows it when the Birthdays module is on.
+     */
+    @GetMapping("/staff-birthdays")
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getStaffBirthdays() {
+        return ResponseEntity.ok(ApiResponse.success(userService.getStaffBirthdays()));
+    }
+
+    /**
+     * PUT /api/auth/staff/{id}/date-of-birth — Admin sets or clears a Teacher/Admin's date of birth.
+     * ADMIN only (enforced by SecurityConfig). Request body: { dateOfBirth: "yyyy-MM-dd" } (blank clears it).
+     */
+    @PutMapping("/staff/{id}/date-of-birth")
+    public ResponseEntity<ApiResponse<Void>> updateStaffDateOfBirth(
+            @PathVariable("id") Long id,
+            @RequestBody java.util.Map<String, String> body) {
+        String raw = body.get("dateOfBirth");
+        java.time.LocalDate dob;
+        try {
+            dob = raw == null || raw.isBlank() ? null : java.time.LocalDate.parse(raw.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new BadRequestException("Please enter a valid date of birth.");
+        }
+        userService.updateStaffDateOfBirth(id, dob);
+        return ResponseEntity.ok(ApiResponse.success("Date of birth updated", null));
+    }
+
+    /**
      * PUT /api/auth/staff/{id}/class — Admin assigns or changes a Teacher's homeroom
      * class/section. ADMIN only (enforced by SecurityConfig). Either field may be omitted/blank
      * to clear it. The teacher must log in again for the change to take effect.

@@ -60,6 +60,8 @@ public class PerimeterSecurityConfig {
                     // ---- role rules for /api/auth/** : moved verbatim from the auth service's SecurityConfig ----
                     .requestMatchers("/api/auth/parents", "/api/auth/parents/**").hasRole("ADMIN")
                     .requestMatchers("/api/auth/staff", "/api/auth/staff/**").hasRole("ADMIN")
+                    // teacher portal Birthdays tab (staff birthdays, name + day/month only)
+                    .requestMatchers(HttpMethod.GET, "/api/auth/staff-birthdays").hasAnyRole("ADMIN", "TEACHER")
                     .requestMatchers("/api/auth/users/**").hasRole("ADMIN")
                     .requestMatchers("/api/auth/audit-log", "/api/auth/audit-log/**").hasRole("ADMIN")
                     .requestMatchers("/api/auth/feature-toggles/all").hasRole("ADMIN")

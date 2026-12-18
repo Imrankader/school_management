@@ -378,6 +378,69 @@ public class UserService {
                 .toList();
     }
 
+    /** How far ahead the teacher portal's Birthdays tab looks (same window as the student list). */
+    private static final int STAFF_BIRTHDAY_WINDOW_DAYS = 7;
+
+    /**
+     * Upcoming birthdays (today .. +7 days) of the caller's school's teachers and admins, for the teacher
+     * portal Birthdays tab. Name, role and day/month only -- never the birth year or any other detail.
+     */
+    public List<java.util.Map<String, Object>> getStaffBirthdays() {
+        Long schoolId = resolveCallerSchoolId();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        java.util.stream.Stream.concat(
+                        userRepository.findByRoleAndSchoolId(Role.ADMIN, schoolId).stream(),
+                        userRepository.findByRoleAndSchoolId(Role.TEACHER, schoolId).stream())
+                .forEach(u -> {
+                    Integer days = daysUntilBirthday(u.getDateOfBirth(), today);
+                    if (days == null || days > STAFF_BIRTHDAY_WINDOW_DAYS) return;
+                    java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+                    row.put("id", u.getId());
+                    row.put("name", u.getName());
+                    row.put("role", u.getRole().name());
+                    row.put("day", u.getDateOfBirth().getDayOfMonth());
+                    row.put("month", u.getDateOfBirth().getMonthValue());
+                    row.put("daysUntil", days);
+                    out.add(row);
+                });
+        out.sort(java.util.Comparator.<java.util.Map<String, Object>, Integer>comparing(r -> (Integer) r.get("daysUntil"))
+                .thenComparing(r -> String.valueOf(r.get("name")), String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    /** Days from today until the next birthday (0 = today); a 29 Feb birthday falls on 28 Feb in other years. */
+    static Integer daysUntilBirthday(java.time.LocalDate dob, java.time.LocalDate today) {
+        if (dob == null) return null;
+        java.time.LocalDate next = nextBirthday(dob, today.getYear());
+        if (next.isBefore(today)) next = nextBirthday(dob, today.getYear() + 1);
+        return (int) java.time.temporal.ChronoUnit.DAYS.between(today, next);
+    }
+
+    private static java.time.LocalDate nextBirthday(java.time.LocalDate dob, int year) {
+        java.time.YearMonth ym = java.time.YearMonth.of(year, dob.getMonthValue());
+        return ym.atDay(Math.min(dob.getDayOfMonth(), ym.lengthOfMonth()));
+    }
+
+    /**
+     * Admin sets, changes or clears (null) the date of birth of a Teacher or Admin account in their own
+     * school. Until now it could only be entered when the account was created.
+     */
+    public void updateStaffDateOfBirth(Long userId, java.time.LocalDate dateOfBirth) {
+        User target = userRepository.findByIdAndSchoolId(userId, resolveCallerSchoolId())
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (target.getRole() != Role.TEACHER && target.getRole() != Role.ADMIN) {
+            throw new BadRequestException("Only Teacher or Admin accounts have a staff date of birth.");
+        }
+        if (dateOfBirth != null && (dateOfBirth.isAfter(java.time.LocalDate.now()) || dateOfBirth.getYear() < 1900)) {
+            throw new BadRequestException("Please enter a valid date of birth.");
+        }
+        target.setDateOfBirth(dateOfBirth);
+        userRepository.save(target);
+        log.info("{} updated date of birth for user id: {} ({})", currentActorEmail(), userId, target.getEmail());
+        logAudit("UPDATE_DOB", target.getEmail(), target.getRole().name(), null);
+    }
+
     /**
      * Admin resets any user's password — staff or a parent account created via
      * POST /api/auth/parents. Deliberately scoped to just the password field.
