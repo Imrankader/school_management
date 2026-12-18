@@ -33,7 +33,10 @@ export const ScheduleUpdates = ({ load, reloadKey, limit = 20 }) => {
     };
   }, [reloadKey]);
 
-  const shown = items.slice(0, limit);
+  // One schedule change is sent to the class AND to the staff, so the admin/management history holds it twice
+  // with identical text: list it once (same day + same wording).
+  const unique = items.filter((n, i) => items.findIndex((m) => m.date === n.date && clean(m.message) === clean(n.message)) === i);
+  const shown = unique.slice(0, limit);
 
   return (
     <div className="card" style={{ marginTop: '1.25rem' }}>
@@ -42,7 +45,7 @@ export const ScheduleUpdates = ({ load, reloadKey, limit = 20 }) => {
           <Bell size={15} color="var(--primary)" />
           Schedule Updates
         </h3>
-        {!loading && <span className="badge badge-secondary">{items.length}</span>}
+        {!loading && <span className="badge badge-secondary">{unique.length}</span>}
       </div>
       <div style={{ padding: '0.5rem 1.25rem 1rem' }}>
         {loading && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '0.5rem 0' }}>Loading…</div>}

@@ -27,6 +27,7 @@ import { useFeatureToggles } from '../../hooks/useFeatureToggles';
 import { BoardResultsView } from '../../components/common/BoardResultsView';
 import { SESSION_OPTIONS } from '../../utils/sessionOptions';
 import { TOTAL_SUBJECT, buildTotalRows, isTotalSubject } from '../../utils/totalMarks';
+import { primaryMobile, alternativeMobiles } from '../../utils/parentContacts';
 import {
   User,
   DollarSign,
@@ -451,7 +452,8 @@ export const ParentDashboard = () => {
                   ['Blood Group', child.bloodGroup || '—'],
                   ['Father Name', child.fatherName || '—'],
                   ['Mother Name', child.motherName || '—'],
-                  ['Parent Mobile', child.contactNumber || child.phoneNumber || child.fatherMobileNumber || '—'],
+                  ['Parent Mobile', primaryMobile(child) || '—'],
+                  ['Alternative Mobile', alternativeMobiles(child) || '—'],
                   ['Joining Date', child.joiningDate || '—'],
                 ].map(([label, val]) => (
                   <div key={label} style={{ padding: '0.65rem 0.85rem', background: 'var(--bg-main)', borderRadius: 'var(--radius-sm)' }}>

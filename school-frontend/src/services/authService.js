@@ -52,6 +52,18 @@ export const authService = {
     return response.data;
   },
 
+  /** Teacher/Admin: upcoming (next 7 days) staff birthdays of the school -- name, role, day/month only. */
+  getStaffBirthdays: async () => {
+    const response = await api.get('/api/auth/staff-birthdays');
+    return response.data;
+  },
+
+  /** Admin: set (yyyy-MM-dd) or clear (empty) a Teacher/Admin's date of birth. */
+  updateStaffDateOfBirth: async (userId, dateOfBirth) => {
+    const response = await api.put(`/api/auth/staff/${userId}/date-of-birth`, { dateOfBirth: dateOfBirth || '' });
+    return response.data;
+  },
+
   getAuditLog: async () => {
     const response = await api.get('/api/auth/audit-log');
     return response.data;
