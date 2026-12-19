@@ -112,7 +112,11 @@ export const FuturePage = () => {
         <section className="card" style={{ padding: '1rem 1.1rem', minWidth: 0 }}>
           <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.6rem' }}>What this assumes</h2>
           <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.875rem', lineHeight: 1.7, color: 'var(--text-main)' }}>
-            <li>Every school pays the average yearly price: <strong>{rupees(d.averagePrice)}</strong>. It is the average of your current agreed prices, or the smallest plan when there is none yet.</li>
+            {d.averagePrice === null ? (
+              <li>There is no price yet, so the income is ₹0. Enter your hosting costs or agree a price with a school first.</li>
+            ) : (
+              <li>Every school pays the average yearly price: <strong>{rupees(d.averagePrice)}</strong>. {d.agreed ? 'It is the average of your current agreed prices.' : 'No price is agreed yet, so it is the average of the suggested prices. Those go down when more schools share the costs.'}</li>
+            )}
             <li>One server carries <strong>{d.schoolsPerServer}</strong> schools. This is your assumption, not measured.</li>
             <li>Support costs <strong>{rupees(state.settings?.supportCostPerSchoolMonth)}</strong> a school a month.</li>
             <li>Server and database costs grow with the number of servers. Other costs stay as they are this month.</li>

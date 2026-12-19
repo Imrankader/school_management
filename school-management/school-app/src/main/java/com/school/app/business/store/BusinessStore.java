@@ -33,23 +33,6 @@ public class BusinessStore {
         this.tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     }
 
-    // ---------------------------------------------------------------- plans
-
-    public List<Plan> plans() {
-        return jdbc.query("SELECT * FROM business_plans ORDER BY min_students", PLAN);
-    }
-
-    public void replacePlans(List<Plan> plans) {
-        tx.executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM business_plans");
-            for (Plan p : plans) {
-                jdbc.update("INSERT INTO business_plans (name, min_students, max_students, annual_price, extra_per_student, setup_fee) "
-                                + "VALUES (?,?,?,?,?,?)",
-                        p.name(), p.minStudents(), p.maxStudents(), p.annualPrice(), p.extraPerStudent(), p.setupFee());
-            }
-        });
-    }
-
     // ------------------------------------------------------------ contracts
 
     public List<Contract> contracts() {
@@ -221,10 +204,6 @@ public class BusinessStore {
         Timestamp t = rs.getTimestamp(col);
         return t == null ? null : t.toLocalDateTime();
     }
-
-    private static final RowMapper<Plan> PLAN = (rs, n) -> new Plan(rs.getLong("id"), rs.getString("name"),
-            rs.getInt("min_students"), (Integer) rs.getObject("max_students"), rs.getBigDecimal("annual_price"),
-            rs.getBigDecimal("extra_per_student"), rs.getBigDecimal("setup_fee"));
 
     private static final RowMapper<Contract> CONTRACT = (rs, n) -> new Contract(rs.getLong("school_id"),
             rs.getString("school_name"), rs.getBigDecimal("agreed_annual_price"), rs.getBigDecimal("setup_fee"),

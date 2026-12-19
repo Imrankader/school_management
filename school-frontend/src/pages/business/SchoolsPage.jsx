@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RefreshCw, Search, Tag } from 'lucide-react';
 import { businessService } from '../../services/businessService';
 import { useToast } from '../../context/ToastContext';
@@ -73,9 +74,9 @@ export const SchoolsPage = () => {
       id: school.id,
       name: school.name,
       contract: school.contract,
-      planPrice: school.planPrice,
+      students: school.students,
+      yearlyCost: school.yearlyCost,
       suggestedPrice: school.suggestedPrice,
-      fromCosts: school.suggestedFromCosts,
     });
     setForm(formFrom(school.contract));
   };
@@ -203,7 +204,14 @@ export const SchoolsPage = () => {
                     <td style={{ textAlign: 'right' }}>{Number(s.requests).toLocaleString('en-IN')}</td>
                     <td style={{ textAlign: 'right' }}>{bytes(s.dataBytes)}</td>
                     <td style={{ textAlign: 'right' }}>{s.contract ? rupees(s.contract.agreedAnnualPrice) : '–'}</td>
-                    <td style={{ textAlign: 'right' }} title={s.suggestedFromCosts ? 'From your costs' : 'From your price list'}>{rupees(s.suggestedPrice)}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      {s.suggestedPrice === null ? '–' : (
+                        <>
+                          {rupees(s.suggestedPrice)}
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>costs {rupees(s.yearlyCost)}</div>
+                        </>
+                      )}
+                    </td>
                     <td style={{ textAlign: 'right' }}>{rupees(s.costShare)}</td>
                     <td style={{ textAlign: 'right', color: s.status !== 'NO_PRICE' && Number(s.profit) < 0 ? 'var(--danger)' : undefined }}>
                       {s.status === 'NO_PRICE' ? '–' : rupees(s.profit)}
@@ -226,6 +234,11 @@ export const SchoolsPage = () => {
       <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', margin: '0.9rem 0 1.25rem', lineHeight: 1.6 }}>
         <p style={{ margin: '0 0 0.4rem' }}>
           Cost share is an estimate. All schools use the same server, so it is divided by how much each school uses.
+        </p>
+        <p style={{ margin: '0 0 0.4rem' }}>
+          Suggested price, a year: what your regular costs come to for that number of students, set so that {Number(d.targetMarginPercent)}% of the price is your profit, rounded up to ₹500.
+          It goes down for everyone when more schools share the costs. One-time costs are left out.{' '}
+          <Link to="/business/costs#settings">Change the profit in the settings</Link>
         </p>
         <p style={{ margin: '0 0 0.4rem' }}>
           {d.countingSince ? `Counting since ${d.countingSince}.` : 'Counting starts when the first school uses the app.'}
@@ -289,14 +302,22 @@ export const SchoolsPage = () => {
           <form id="contractForm" onSubmit={save}>
             {!target.endOnly && (
               <div className="card" style={{ padding: '0.7rem 0.9rem', marginBottom: '1rem', background: 'var(--primary-light)', border: '1px solid var(--primary-border)' }}>
-                <div style={{ fontSize: '0.875rem', color: 'var(--text-main)' }}>
-                  Suggested price: <strong>{rupees(target.suggestedPrice)}</strong> a year
-                  <span style={{ color: 'var(--text-muted)' }}> ({target.fromCosts ? 'from your costs' : 'from your price list'})</span>
-                </div>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: '0.5rem' }}
-                  onClick={() => setForm({ ...form, price: String(target.suggestedPrice) })}>
-                  Use this
-                </button>
+                {target.suggestedPrice === null ? (
+                  <div style={{ fontSize: '0.875rem', color: 'var(--text-main)' }}>
+                    {target.students > 0 ? 'Enter your hosting costs first, then a price can be worked out.' : 'This school has no students yet, so no price can be worked out.'}
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: '0.875rem', color: 'var(--text-main)' }}>
+                      Suggested price: <strong>{rupees(target.suggestedPrice)}</strong> a year
+                      <div style={{ color: 'var(--text-muted)' }}>{target.students} students cost you about {rupees(target.yearlyCost)} a year.</div>
+                    </div>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: '0.5rem' }}
+                      onClick={() => setForm({ ...form, price: String(target.suggestedPrice) })}>
+                      Use this
+                    </button>
+                  </>
+                )}
               </div>
             )}
             <div className="form-group">

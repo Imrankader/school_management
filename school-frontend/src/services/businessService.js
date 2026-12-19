@@ -16,9 +16,6 @@ export const businessService = {
   addPayment: async (body) => (await api.post('/api/business/payments', body)).data,
   voidPayment: async (id, reason) => (await api.post(`/api/business/payments/${id}/void`, { reason })).data,
 
-  getPlans: async () => (await api.get('/api/business/plans')).data,
-  savePlans: async (plans) => (await api.put('/api/business/plans', plans)).data,
-
   getCosts: async (month) => (await api.get('/api/business/costs', monthParams(month))).data,
   addCost: async (body) => (await api.post('/api/business/costs', body)).data,
   updateCost: async (id, body) => (await api.put(`/api/business/costs/${id}`, body)).data,

@@ -73,6 +73,31 @@ class BusinessApiTest extends BusinessApiTestBase {
     }
 
     @Test
+    void theSuggestedPriceComesFromRealCostsByStudentsAndAOneTimeCostDoesNotMoveIt() throws Exception {
+        // other local schools may share the cost too, so the expected figures are worked out from the answer itself
+        for (int i = 0; i < 3; i++) addStudent(schoolA, "S" + i, null);
+        addStudent(schoolB, "S", null);
+        JsonNode empty = row(getData(BASE + "/schools"), schoolA.getId());
+        assertThat(empty.get("suggestedPrice").isNull()).isTrue(); // no cost entered: nothing is invented
+
+        addCost("Server", "SERVER", "MONTHLY", "90000", firstOfThisMonth(), null, 200);
+        JsonNode data = getData(BASE + "/schools");
+        int students = 0;
+        for (JsonNode s : data.get("schools")) if (s.get("active").asBoolean()) students += s.get("students").asInt();
+        JsonNode a = row(data, schoolA.getId());
+        double yearly = 90000.0 * 12 * 3 / students;
+        assertThat(a.get("yearlyCost").asDouble()).isCloseTo(yearly, org.assertj.core.data.Offset.offset(0.02));
+        assertThat(a.get("suggestedPrice").asDouble()).isEqualTo(Math.ceil(yearly / 0.6 / 500) * 500);
+        assertThat(a.has("planPrice")).isFalse();
+
+        addCost("Logo", "OTHER", "ONE_TIME", "250000", firstOfThisMonth(), null, 200);
+        JsonNode after = row(getData(BASE + "/schools"), schoolA.getId());
+        assertThat(after.get("suggestedPrice").asDouble()).isEqualTo(a.get("suggestedPrice").asDouble());
+        assertThat(after.get("costShare").asDouble()).isGreaterThan(a.get("costShare").asDouble());
+        getAs(BASE + "/plans", 404);
+    }
+
+    @Test
     void suspendedOwnerIsLockedOutAtOnce() throws Exception {
         getAs(BASE + "/me", 200);
         owner.setStatus("SUSPENDED");
@@ -196,13 +221,10 @@ class BusinessApiTest extends BusinessApiTestBase {
     }
 
     @Test
-    void projectionAndPlansAndSettingsRoundTrip() throws Exception {
+    void projectionAndSettingsRoundTrip() throws Exception {
         JsonNode projection = getData(BASE + "/projection?schools=10,25,50");
         assertThat(projection.get("rows")).hasSize(3);
         assertThat(projection.get("schoolsPerServer").asInt()).isEqualTo(50);
-        JsonNode plans = getData(BASE + "/plans");
-        assertThat(plans).hasSize(4);
-        putJson(BASE + "/plans", plans.toString(), 200);
         JsonNode settings = getData(BASE + "/settings");
         putJson(BASE + "/settings", settings.toString(), 200);
         assertThat(getData(BASE + "/settings").toString()).isEqualTo(settings.toString());

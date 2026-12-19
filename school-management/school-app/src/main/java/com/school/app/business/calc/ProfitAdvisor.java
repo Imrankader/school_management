@@ -29,31 +29,28 @@ public final class ProfitAdvisor {
                     "Enter your hosting costs first. Without them the profit shown here is not real.", "costs"));
         }
         if (in.profit().signum() < 0) {
-            BigDecimal loss = in.profit().negate();
-            String text = "You are losing " + Rupees.format(loss) + " a month.";
-            if (in.averagePrice() != null && in.averagePrice().signum() > 0) {
-                long n = loss.multiply(BigDecimal.valueOf(12)).divide(in.averagePrice(), 0, RoundingMode.CEILING).longValueExact();
-                text += " " + n + " more " + (n == 1 ? "school" : "schools") + " at " + Rupees.format(in.averagePrice())
-                        + " a year would cover it.";
-            }
-            out.add(new Advice("LOSS", "danger", text, "schools"));
+            out.add(new Advice("LOSS", "danger", lossText(in), "schools"));
         }
 
         List<SchoolResult> active = in.schools().stream().filter(s -> s.facts().active()).toList();
         List<SchoolResult> noPrice = active.stream().filter(s -> "NO_PRICE".equals(s.status())).toList();
         if (!noPrice.isEmpty()) {
-            BigDecimal bring = noPrice.stream().map(SchoolResult::planPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal bring = noPrice.stream().map(SchoolResult::suggestedPrice).filter(java.util.Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             int n = noPrice.size();
             out.add(new Advice("NO_PRICE", "warning", n + (n == 1 ? " school uses" : " schools use")
-                    + " the app without an agreed price. At the plan price " + (n == 1 ? "it" : "they")
-                    + " would bring " + Rupees.format(bring) + " a year.", "schools"));
+                    + " the app without an agreed price."
+                    + (bring.signum() > 0 ? " At the suggested price " + (n == 1 ? "it" : "they") + " would bring "
+                    + Rupees.format(bring) + " a year." : ""), "schools"));
         }
         for (SchoolResult s : active) {
-            if ("LOSS".equals(s.status()) && s.contract() != null) {
+            // judged on a whole year: one expensive month is no reason to ask a school for more
+            if (s.contract() != null && !"NO_PRICE".equals(s.status()) && s.suggestedPrice() != null
+                    && s.contract().agreedAnnualPrice().compareTo(s.yearlyCost()) < 0) {
                 out.add(new Advice("SCHOOL_LOSS", "warning", s.facts().name() + " pays "
                         + Rupees.format(s.contract().agreedAnnualPrice()) + " a year but costs about "
-                        + Rupees.format(s.monthlyShare().multiply(BigDecimal.valueOf(12))) + ". Ask for at least "
-                        + Rupees.format(s.suggestion().price()) + " at renewal.", "schools"));
+                        + Rupees.format(s.yearlyCost()) + ". Ask for at least "
+                        + Rupees.format(s.suggestedPrice()) + " at renewal.", "schools"));
             }
         }
         for (SchoolResult s : in.schools()) {
@@ -96,6 +93,27 @@ public final class ProfitAdvisor {
                     + " data in the database (" + size(in.deletedBytes()) + ").", "schools"));
         }
         return out;
+    }
+
+    /** A one-time cost does not come back, so only the rest of the loss is turned into "n more schools". */
+    private static String lossText(AdviceInput in) {
+        BigDecimal loss = in.profit().negate();
+        BigDecimal once = in.lines().stream().filter(l -> l.cost().billingCycle() == BillingCycle.ONE_TIME)
+                .map(CostLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal regular = loss.subtract(once);
+        if (once.signum() > 0 && regular.signum() <= 0) {
+            return "You are losing " + Rupees.format(loss) + " this month because of " + Rupees.format(once)
+                    + " of one-time costs. Your regular costs are covered.";
+        }
+        String text = once.signum() > 0
+                ? "You are losing " + Rupees.format(loss) + " this month, " + Rupees.format(once) + " of it one-time costs."
+                : "You are losing " + Rupees.format(loss) + " a month.";
+        if (in.averagePrice() != null && in.averagePrice().signum() > 0) {
+            long n = regular.multiply(BigDecimal.valueOf(12)).divide(in.averagePrice(), 0, RoundingMode.CEILING).longValueExact();
+            text += " " + n + " more " + (n == 1 ? "school" : "schools") + " at " + Rupees.format(in.averagePrice())
+                    + " a year would cover " + (once.signum() > 0 ? "the rest." : "it.");
+        }
+        return text;
     }
 
     /** Recurring server and database costs that are not on Oracle, against a full-price Oracle server of 2 / 12 / 50. */

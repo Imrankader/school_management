@@ -34,7 +34,7 @@ public final class BusinessViews {
 
     public record SchoolRow(long id, String name, boolean active, String planType, LocalDate subscriptionEnd, int students,
                             int activeUsers, long requests, long logins, long dataBytes, Contract contract,
-                            BigDecimal planPrice, BigDecimal suggestedPrice, boolean suggestedFromCosts, BigDecimal costShare,
+                            BigDecimal yearlyCost, BigDecimal suggestedPrice, BigDecimal costShare,
                             BigDecimal earned, BigDecimal profit, BigDecimal balance, String status) { }
 
     public record DeletedContract(Contract contract, BigDecimal earned, BigDecimal balance) { }
@@ -42,7 +42,7 @@ public final class BusinessViews {
     public record DeletedSchools(int count, long bytes) { }
 
     public record Schools(String month, String countingSince, long totalDatabaseBytes, boolean storageComplete,
-                          DeletedSchools deletedSchools, List<SchoolRow> schools, List<DeletedContract> deletedContracts) { }
+                          DeletedSchools deletedSchools, BigDecimal targetMarginPercent, List<SchoolRow> schools, List<DeletedContract> deletedContracts) { }
 
     /** A cost with what it comes to in the month asked for. */
     public record CostRow(Long id, String name, CostCategory category, String provider, CalcMode calcMode, BigDecimal amount,
@@ -55,7 +55,8 @@ public final class BusinessViews {
 
     public record PriceRefresh(boolean updated, String message, OraclePrices prices) { }
 
-    public record ProjectionAnswer(BigDecimal averagePrice, int schoolsPerServer, List<Projection> rows) { }
+    /** agreed: the average is over agreed prices, not over suggested ones. averagePrice is null when neither exists. */
+    public record ProjectionAnswer(BigDecimal averagePrice, boolean agreed, int schoolsPerServer, List<Projection> rows) { }
 
     public record Measured(boolean complete, List<String> failed) { }
 }

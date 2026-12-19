@@ -5,7 +5,6 @@ import com.school.app.business.BusinessRequests.ContractRequest;
 import com.school.app.business.BusinessRequests.CostRequest;
 import com.school.app.business.BusinessRequests.MoveToOracleRequest;
 import com.school.app.business.BusinessRequests.PaymentRequest;
-import com.school.app.business.BusinessRequests.PlanRequest;
 import com.school.app.business.BusinessRequests.VoidRequest;
 import com.school.app.business.BusinessViews.Costs;
 import com.school.app.business.BusinessViews.Measured;
@@ -18,7 +17,6 @@ import com.school.app.business.model.Contract;
 import com.school.app.business.model.Cost;
 import com.school.app.business.model.OraclePrices;
 import com.school.app.business.model.Payment;
-import com.school.app.business.model.Plan;
 import com.school.app.business.model.Settings;
 import com.school.auth.entity.User;
 import com.school.common.dto.ApiResponse;
@@ -90,18 +88,6 @@ public class BusinessController {
     public ApiResponse<Payment> voidPayment(@PathVariable("id") long id, @RequestBody VoidRequest request) {
         guard.requireOwner();
         return ApiResponse.success(service.voidPayment(id, request == null ? null : request.reason()));
-    }
-
-    @GetMapping("/plans")
-    public ApiResponse<List<Plan>> plans() {
-        guard.requireOwner();
-        return ApiResponse.success(service.plans());
-    }
-
-    @PutMapping("/plans")
-    public ApiResponse<List<Plan>> savePlans(@RequestBody List<PlanRequest> request) {
-        guard.requireOwner();
-        return ApiResponse.success(service.savePlans(request));
     }
 
     @GetMapping("/costs")

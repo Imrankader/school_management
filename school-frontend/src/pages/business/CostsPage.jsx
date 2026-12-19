@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ArrowRightLeft, Pencil, Plus, ReceiptText, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Pencil, Plus, ReceiptText, RefreshCw } from 'lucide-react';
 import { businessService } from '../../services/businessService';
 import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
@@ -67,13 +67,13 @@ const SETTING_FIELDS = [
 ];
 
 // Owner Costs page: what the business pays, month by month, real bills over estimates, the Oracle move,
-// the price list and the settings every calculation uses.
+// and the settings every calculation uses.
 export const CostsPage = () => {
   const [month, setMonth] = useBusinessMonth();
   const { addToast } = useToast();
   const location = useLocation();
   const settingsRef = useRef(null);
-  const [state, setState] = useState({ status: 'loading', data: null, plans: [], settings: null, error: '' });
+  const [state, setState] = useState({ status: 'loading', data: null, settings: null, error: '' });
   const latest = useRef(0);
 
   const [costDialog, setCostDialog] = useState(null); // { id|null }
@@ -83,7 +83,6 @@ export const CostsPage = () => {
   const [moveOpen, setMoveOpen] = useState(false);
   const [move, setMove] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [plansDraft, setPlansDraft] = useState([]);
   const [settingsDraft, setSettingsDraft] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState('');
@@ -92,18 +91,17 @@ export const CostsPage = () => {
     const mine = ++latest.current;
     setState((s) => ({ ...s, status: 'loading', error: '' }));
     try {
-      const [costs, plans, settings] = await Promise.all([businessService.getCosts(month), businessService.getPlans(), businessService.getSettings()]);
+      const [costs, settings] = await Promise.all([businessService.getCosts(month), businessService.getSettings()]);
       if (mine !== latest.current) return;
-      if (costs.success && plans.success && settings.success) {
-        setState({ status: 'ready', data: costs.data, plans: plans.data || [], settings: settings.data, error: '' });
-        setPlansDraft((plans.data || []).map((p) => ({ ...p })));
+      if (costs.success && settings.success) {
+        setState({ status: 'ready', data: costs.data, settings: settings.data, error: '' });
         setSettingsDraft(Object.fromEntries(Object.entries(settings.data).map(([k, v]) => [k, String(v)])));
       } else {
-        setState({ status: 'error', data: null, plans: [], settings: null, error: costs.message || plans.message || settings.message || 'The server sent no figures.' });
+        setState({ status: 'error', data: null, settings: null, error: costs.message || settings.message || 'The server sent no figures.' });
       }
     } catch (err) {
       if (mine !== latest.current) return;
-      setState({ status: 'error', data: null, plans: [], settings: null, error: errorText(err, 'Check your connection and try again.') });
+      setState({ status: 'error', data: null, settings: null, error: errorText(err, 'Check your connection and try again.') });
     }
   }, [month]);
 
@@ -216,7 +214,7 @@ export const CostsPage = () => {
     }
   };
 
-  // ---- prices, plans, settings
+  // ---- prices, settings
   const refreshPrices = async () => {
     setRefreshing(true);
     setRefreshMessage('');
@@ -229,23 +227,6 @@ export const CostsPage = () => {
       addToast(errorText(err, 'The prices could not be refreshed.'), 'error');
     } finally {
       setRefreshing(false);
-    }
-  };
-
-  const savePlans = async () => {
-    setBusy(true);
-    try {
-      const res = await businessService.savePlans(plansDraft.map((p) => ({
-        name: p.name, minStudents: Number(p.minStudents), maxStudents: p.maxStudents === '' || p.maxStudents === null ? null : Number(p.maxStudents),
-        annualPrice: Number(p.annualPrice), extraPerStudent: Number(p.extraPerStudent || 0), setupFee: Number(p.setupFee || 0),
-      })));
-      if (res.success === false) throw new Error(res.message);
-      addToast('The price list was saved.', 'success');
-      load();
-    } catch (err) {
-      addToast(errorText(err, err.message || 'The price list could not be saved.'), 'error');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -264,8 +245,6 @@ export const CostsPage = () => {
       setBusy(false);
     }
   };
-
-  const updatePlan = (index, key, value) => setPlansDraft((list) => list.map((p, i) => (i === index ? { ...p, [key]: value } : p)));
 
   const header = (
     <div className="page-header" style={{ marginBottom: '1.25rem' }}>
@@ -375,37 +354,6 @@ export const CostsPage = () => {
           </>
         )}
         {refreshMessage && <p role="status" style={{ fontSize: '0.8125rem', margin: '0.6rem 0 0', color: 'var(--text-main)' }}>{refreshMessage}</p>}
-      </section>
-
-      <section className="card" style={{ padding: '1rem 1.1rem', marginBottom: '1.5rem' }}>
-        <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.15rem' }}>Price list</h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', margin: '0 0 0.6rem' }}>
-          The yearly price by number of students. Leave "Up to" empty on the last plan. The plans must follow each other with no gap.
-        </p>
-        <div className="table-responsive">
-          <table className="table">
-            <thead><tr><th>Plan</th><th>From students</th><th>Up to</th><th>Per year (₹)</th><th>Each extra student (₹)</th><th>Setup fee (₹)</th><th aria-label="Remove" /></tr></thead>
-            <tbody>
-              {plansDraft.map((p, i) => (
-                <tr key={p.id ?? `new-${i}`}>
-                  <td><input className="form-input" aria-label="Plan name" value={p.name} onChange={(e) => updatePlan(i, 'name', e.target.value)} /></td>
-                  <td><input className="form-input" type="number" min="0" aria-label="From students" value={p.minStudents} onChange={(e) => updatePlan(i, 'minStudents', e.target.value)} /></td>
-                  <td><input className="form-input" type="number" min="0" aria-label="Up to students" value={p.maxStudents ?? ''} onChange={(e) => updatePlan(i, 'maxStudents', e.target.value)} /></td>
-                  <td><input className="form-input" type="number" min="0" step="0.01" aria-label="Price per year" value={p.annualPrice} onChange={(e) => updatePlan(i, 'annualPrice', e.target.value)} /></td>
-                  <td><input className="form-input" type="number" min="0" step="0.01" aria-label="Each extra student" value={p.extraPerStudent} onChange={(e) => updatePlan(i, 'extraPerStudent', e.target.value)} /></td>
-                  <td><input className="form-input" type="number" min="0" step="0.01" aria-label="Setup fee" value={p.setupFee} onChange={(e) => updatePlan(i, 'setupFee', e.target.value)} /></td>
-                  <td>
-                    <button type="button" className="btn btn-secondary btn-sm" aria-label={`Remove plan ${p.name}`} onClick={() => setPlansDraft((list) => list.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPlansDraft((list) => [...list, { name: '', minStudents: '', maxStudents: '', annualPrice: '', extraPerStudent: 0, setupFee: 0 }])}><Plus size={13} /> Add plan</button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={savePlans} disabled={busy}>Save price list</button>
-        </div>
       </section>
 
       <section id="settings" ref={settingsRef} className="card" style={{ padding: '1rem 1.1rem', marginBottom: '1.5rem' }}>

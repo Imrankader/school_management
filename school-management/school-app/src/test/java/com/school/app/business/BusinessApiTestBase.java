@@ -142,7 +142,7 @@ abstract class BusinessApiTestBase {
 
     protected static List<String> allReadUrls() {
         return List.of("/api/business/me", "/api/business/overview", "/api/business/schools", "/api/business/payments",
-                "/api/business/plans", "/api/business/costs", "/api/business/settings", "/api/business/oracle-prices",
+                "/api/business/costs", "/api/business/settings", "/api/business/oracle-prices",
                 "/api/business/projection?schools=10,25,50");
     }
 }

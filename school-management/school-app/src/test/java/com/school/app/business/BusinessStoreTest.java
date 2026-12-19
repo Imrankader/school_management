@@ -40,31 +40,12 @@ class BusinessStoreTest {
     private static BigDecimal bd(String v) { return new BigDecimal(v); }
 
     @Test
-    void seedsFourPlansOnce() {
-        BusinessTestSupport.runSchema(auth);
-        BusinessTestSupport.runSchema(auth);
-        List<Plan> plans = store.plans();
-        assertThat(plans).extracting(Plan::name).containsExactly("Small", "Medium", "Large", "Very Large");
-        assertThat(plans.get(3).annualPrice()).isEqualByComparingTo("58000");
-        assertThat(plans.get(3).extraPerStudent()).isEqualByComparingTo("40");
-        assertThat(plans.get(3).maxStudents()).isNull();
-        assertThat(plans.get(0).minStudents()).isZero();
-        assertThat(plans.get(0).maxStudents()).isEqualTo(300);
-        assertThat(plans.get(1).setupFee()).isEqualByComparingTo("5000");
-    }
-
-    @Test
     void aSecondStartKeepsTheOwnersChanges() {
-        Plan small = store.plans().get(0);
-        store.replacePlans(List.of(new Plan(null, "Small", 0, null, bd("20000"), bd("0"), bd("3000"))));
         Settings s = store.settings();
         store.saveSettings(new Settings(bd("95"), s.targetMarginPercent(), s.oracleFreeOcpuHours(),
                 s.oracleFreeGbHours(), s.oracleFreeDiskGb(), s.schoolsPerServer(), s.supportCostPerSchoolMonth()));
         BusinessTestSupport.runSchema(auth);
-        assertThat(store.plans()).hasSize(1);
-        assertThat(store.plans().get(0).annualPrice()).isEqualByComparingTo("20000");
         assertThat(store.settings().usdInrRate()).isEqualByComparingTo("95");
-        assertThat(small.name()).isEqualTo("Small");
     }
 
     @Test

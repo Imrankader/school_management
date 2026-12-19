@@ -36,8 +36,9 @@ class ProfitAdvisorTest {
         SchoolFacts f = new SchoolFacts(id, "School " + id, true, "PAID", subscriptionEnd, 100, 10, 1, 1, 1000);
         Contract c = "NO_PRICE".equals(status) ? null
                 : new Contract(id, "School " + id, bd("18000"), bd("0"), LocalDate.of(2026, 1, 1), null, null);
-        return new SchoolResult(f, c, bd("2000"), bd("-500"), bd(balance),
-                new Suggestion(bd("40000"), true), status, bd("18000"));
+        // its size makes it cost 24,000 a year when it is the LOSS one, 12,000 otherwise
+        return new SchoolResult(f, c, bd("2000"), bd("-500"), bd("LOSS".equals(status) ? "24000" : "12000"), bd(balance),
+                bd("LOSS".equals(status) ? "40000" : "20000"), status);
     }
 
     private static List<String> codes(List<Advice> a) {
@@ -81,10 +82,37 @@ class ProfitAdvisorTest {
     }
 
     @Test
-    void schoolsWithoutAPriceSayWhatThePlanPriceWouldBring() {
+    void schoolsWithoutAPriceSayWhatTheSuggestedPriceWouldBring() {
         List<SchoolResult> s = List.of(school(1, "NO_PRICE", "0", null), school(2, "NO_PRICE", "0", null));
         Advice a = find(ProfitAdvisor.advise(input(oneCost(), "100", "18000", s, 0, 0)), "NO_PRICE");
-        assertThat(a.text()).isEqualTo("2 schools use the app without an agreed price. At the plan price they would bring ₹36,000 a year.");
+        assertThat(a.text()).isEqualTo("2 schools use the app without an agreed price. At the suggested price they would bring ₹40,000 a year.");
+    }
+
+    @Test
+    void withoutASuggestedPriceNoIncomeIsPromised() {
+        SchoolResult s = school(1, "NO_PRICE", "0", null);
+        SchoolResult unknown = new SchoolResult(s.facts(), null, bd("0"), bd("0"), bd("0"), null, null, "NO_PRICE");
+        Advice a = find(ProfitAdvisor.advise(input(List.of(), "0", "0", List.of(unknown), 0, 0)), "NO_PRICE");
+        assertThat(a.text()).isEqualTo("1 school uses the app without an agreed price.");
+    }
+
+    @Test
+    void aLossFromAOneTimeCostDoesNotAskForMoreSchools() {
+        Cost once = manual(2, "Logo", CostCategory.OTHER, BillingCycle.ONE_TIME, "2500", Currency.INR, LocalDate.of(2026, 12, 5), null, false);
+        List<CostLine> lines = List.of(line(monthly(1, "Server", CostCategory.SERVER, "1000"), "1000"), line(once, "2500"));
+        assertThat(find(ProfitAdvisor.advise(input(lines, "-2000", "18000", List.of(), 0, 0)), "LOSS").text())
+                .isEqualTo("You are losing ₹2,000 this month because of ₹2,500 of one-time costs. Your regular costs are covered.");
+        // 3,500 lost, 2,500 of it once: the 1,000 that comes back every month needs one more school
+        assertThat(find(ProfitAdvisor.advise(input(lines, "-3500", "18000", List.of(), 0, 0)), "LOSS").text())
+                .isEqualTo("You are losing ₹3,500 this month, ₹2,500 of it one-time costs. 1 more school at ₹18,000 a year would cover the rest.");
+    }
+
+    @Test
+    void aSchoolWhosePriceCoversItsYearIsNotAskedForMoreAfterOneBadMonth() {
+        SchoolResult s = school(1, "LOSS", "0", null);
+        SchoolResult fine = new SchoolResult(s.facts(), s.contract(), s.monthlyShare(), s.monthlyProfit(), bd("9000"),
+                s.balance(), bd("15000"), "LOSS");
+        assertThat(codes(ProfitAdvisor.advise(input(oneCost(), "100", "18000", List.of(fine), 0, 0)))).doesNotContain("SCHOOL_LOSS");
     }
 
     @Test
@@ -178,7 +206,7 @@ class ProfitAdvisorTest {
         SchoolFacts f = s.facts();
         SchoolResult inactive = new SchoolResult(new SchoolFacts(f.id(), f.name(), false, f.planType(), f.subscriptionEnd(),
                 f.students(), f.requests(), f.logins(), f.activeUsers(), f.dataBytes()), s.contract(), s.monthlyShare(),
-                s.monthlyProfit(), s.balance(), s.suggestion(), s.status(), s.planPrice());
+                s.monthlyProfit(), s.yearlyCost(), s.balance(), s.suggestedPrice(), s.status());
         assertThat(codes(ProfitAdvisor.advise(input(oneCost(), "100", "18000", List.of(inactive), 0, 0)))).isEmpty();
     }
 }

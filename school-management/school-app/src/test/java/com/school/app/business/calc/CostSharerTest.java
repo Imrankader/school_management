@@ -51,6 +51,19 @@ class CostSharerTest {
     }
 
     @Test
+    void aYearlyCostIsSharedByStudentsWhateverTheUse() {
+        List<SchoolFacts> schools = List.of(school(1, 0, 0, 300), school(2, 9000, 50, 800), school(3, 1, 0, 1400));
+        Map<Long, BigDecimal> s = CostSharer.byStudents(bd("25000"), schools);
+        assertThat(s.get(1L)).isEqualByComparingTo("3000");
+        assertThat(s.get(2L)).isEqualByComparingTo("8000");
+        assertThat(s.get(3L)).isEqualByComparingTo("14000");
+        assertThat(sum(CostSharer.byStudents(bd("100"), List.of(school(1, 0, 0, 1), school(2, 0, 0, 1), school(3, 0, 0, 1)))))
+                .isEqualByComparingTo("100");
+        assertThat(CostSharer.byStudents(bd("100"), List.of(school(1, 5, 5, 0))).get(1L)).isEqualByComparingTo("0");
+        assertThat(CostSharer.byStudents(bd("100"), List.of())).isEmpty();
+    }
+
+    @Test
     void whenNobodyUsedTheAppItFallsBackToStudentsThenToEqual() {
         Map<Long, BigDecimal> byStudents = CostSharer.share(List.of(line(CostCategory.SERVER, "400")),
                 List.of(school(1, 0, 0, 30), school(2, 0, 0, 10)));

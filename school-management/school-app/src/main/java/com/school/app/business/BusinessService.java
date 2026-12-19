@@ -6,7 +6,6 @@ import com.school.app.business.BusinessRequests.CostRequest;
 import com.school.app.business.BusinessRequests.MoveToOracleRequest;
 import com.school.app.business.BusinessRequests.OracleSizeRequest;
 import com.school.app.business.BusinessRequests.PaymentRequest;
-import com.school.app.business.BusinessRequests.PlanRequest;
 import com.school.app.business.BusinessViews.BillRow;
 import com.school.app.business.BusinessViews.CategoryAmount;
 import com.school.app.business.BusinessViews.CostRow;
@@ -27,14 +26,12 @@ import com.school.app.business.calc.AdviceInput;
 import com.school.app.business.calc.CostCalculator;
 import com.school.app.business.calc.CostLine;
 import com.school.app.business.calc.CostSharer;
-import com.school.app.business.calc.PlanPricing;
 import com.school.app.business.calc.PriceSuggester;
 import com.school.app.business.calc.ProfitAdvisor;
 import com.school.app.business.calc.Projection;
 import com.school.app.business.calc.ProjectionCalculator;
 import com.school.app.business.calc.RevenueCalculator;
 import com.school.app.business.calc.SchoolResult;
-import com.school.app.business.calc.Suggestion;
 import com.school.app.business.model.Bill;
 import com.school.app.business.model.BillingCycle;
 import com.school.app.business.model.CalcMode;
@@ -46,7 +43,6 @@ import com.school.app.business.model.OraclePrices;
 import com.school.app.business.model.OracleSize;
 import com.school.app.business.model.Payment;
 import com.school.app.business.model.PaymentType;
-import com.school.app.business.model.Plan;
 import com.school.app.business.model.SchoolFacts;
 import com.school.app.business.model.Settings;
 import com.school.app.business.oracle.OraclePriceClient;
@@ -124,15 +120,15 @@ public class BusinessService {
     // ================================================================== reading: everything is read once, then calculated
 
     /** Everything the money rules need, read once per request. */
-    private record Books(List<Plan> plans, List<Contract> contracts, List<Payment> payments, List<Cost> costs,
+    private record Books(List<Contract> contracts, List<Payment> payments, List<Cost> costs,
                          List<Bill> bills, OraclePrices prices, Settings settings) { }
 
     /** The figures of one month. */
     private record Month(YearMonth month, List<CostLine> lines, BigDecimal totalCost, BigDecimal earned, BigDecimal received,
-                         BigDecimal profit, BigDecimal averagePrice) { }
+                         BigDecimal profit, BigDecimal yearlyCost) { }
 
     private Books books() {
-        return new Books(store.plans(), store.contracts(), store.payments(), store.costs(), store.bills(),
+        return new Books(store.contracts(), store.payments(), store.costs(), store.bills(),
                 store.oraclePrices(), store.settings());
     }
 
@@ -187,12 +183,20 @@ public class BusinessService {
         BigDecimal cost = costOf(lines);
         BigDecimal earned = earnedIn(b, month);
         return new Month(month, lines, cost, earned, RevenueCalculator.received(b.payments(), month), earned.subtract(cost),
-                ProjectionCalculator.averagePrice(current(b), b.plans()));
+                ProjectionCalculator.yearlyCost(lines, month, b.prices(), b.settings()));
+    }
+
+    /** The agreed prices decide; as long as none is agreed, the suggested prices of the active schools. */
+    private BigDecimal averagePrice(Books b, List<SchoolResult> results) {
+        return ProjectionCalculator.averagePrice(current(b), results.stream()
+                .filter(r -> r.facts().active() && r.suggestedPrice() != null).map(SchoolResult::suggestedPrice).toList());
     }
 
     private List<SchoolResult> results(Books b, Facts facts, Month m) {
         List<SchoolFacts> active = facts.schools().stream().filter(SchoolFacts::active).toList();
         Map<Long, BigDecimal> shares = CostSharer.share(m.lines(), active);
+        Map<Long, BigDecimal> yearly = CostSharer.byStudents(m.yearlyCost(), active);
+        BigDecimal support = b.settings().supportCostPerSchoolMonth().multiply(BigDecimal.valueOf(12));
         Map<Long, Contract> bySchool = new HashMap<>();
         b.contracts().forEach(c -> bySchool.put(c.schoolId(), c));
         LocalDate today = today();
@@ -204,9 +208,11 @@ public class BusinessService {
             String status = (c == null || !covers(c, m.month())) ? "NO_PRICE" : (earned.compareTo(share) < 0 ? "LOSS" : "PROFIT");
             BigDecimal balance = c == null ? null : RevenueCalculator.balance(c,
                     b.payments().stream().filter(p -> p.schoolId() == s.id()).toList(), today);
-            Suggestion suggestion = PriceSuggester.suggest(b.plans(), s.students(), share, b.settings());
-            out.add(new SchoolResult(s, c, share, earned.subtract(share), balance, suggestion, status,
-                    PlanPricing.priceFor(b.plans(), s.students())));
+            BigDecimal size = yearly.getOrDefault(s.id(), BigDecimal.ZERO.setScale(2));
+            // no students yet means nothing to base a price on, so no support cost is added either
+            BigDecimal yearlyCost = size.signum() > 0 ? size.add(support).setScale(2, RoundingMode.HALF_UP) : size;
+            out.add(new SchoolResult(s, c, share, earned.subtract(share), yearlyCost, balance,
+                    PriceSuggester.suggest(yearlyCost, b.settings()), status));
         }
         return out;
     }
@@ -219,6 +225,8 @@ public class BusinessService {
         Facts facts = reader.read(month);
         Month m = month(b, month);
         List<SchoolResult> results = results(b, facts, m);
+
+        BigDecimal average = averagePrice(b, results);
 
         BigDecimal credits = sum(m.lines().stream().filter(l -> l.cost().coveredByCredits()).map(CostLine::amount).toList());
         BigDecimal margin = m.earned().signum() > 0
@@ -238,12 +246,12 @@ public class BusinessService {
             trend.add(new TrendPoint(t.toString(), earned, cost, earned.subtract(cost)));
         }
 
-        List<Advice> advice = ProfitAdvisor.advise(new AdviceInput(month, today(), m.lines(), m.profit(), m.averagePrice(),
+        List<Advice> advice = ProfitAdvisor.advise(new AdviceInput(month, today(), m.lines(), m.profit(), average,
                 results, facts.deletedSchools(), facts.deletedBytes(), b.prices(), b.settings()));
 
         long paying = b.contracts().stream().filter(c -> covers(c, month)).count();
         return new Overview(month.toString(), m.earned(), m.received(), m.totalCost(), credits, m.profit(), margin,
-                ProjectionCalculator.breakEven(m.lines(), m.averagePrice()), m.averagePrice(),
+                ProjectionCalculator.breakEven(m.yearlyCost(), average), average,
                 (int) facts.schools().stream().filter(SchoolFacts::active).count(), (int) paying, !m.lines().isEmpty(),
                 categories, trend, financialYear(b, month), advice);
     }
@@ -279,8 +287,8 @@ public class BusinessService {
             SchoolFacts f = r.facts();
             BigDecimal earned = r.contract() == null ? BigDecimal.ZERO.setScale(2) : RevenueCalculator.earned(r.contract(), month);
             rows.add(new SchoolRow(f.id(), f.name(), f.active(), f.planType(), f.subscriptionEnd(), f.students(), f.activeUsers(),
-                    f.requests(), f.logins(), f.dataBytes(), r.contract(), r.planPrice(), r.suggestion().price(),
-                    r.suggestion().fromCosts(), r.monthlyShare(), earned, r.monthlyProfit(), r.balance(), r.status()));
+                    f.requests(), f.logins(), f.dataBytes(), r.contract(), r.yearlyCost(), r.suggestedPrice(),
+                    r.monthlyShare(), earned, r.monthlyProfit(), r.balance(), r.status()));
         }
 
         Set<Long> existing = new HashSet<>();
@@ -293,7 +301,7 @@ public class BusinessService {
         }
         return new Schools(month.toString(), usage.countingSince().map(LocalDate::toString).orElse(null),
                 usage.totalDatabaseBytes(), meter.lastComplete(), new DeletedSchools(facts.deletedSchools(), facts.deletedBytes()),
-                rows, deleted);
+                b.settings().targetMarginPercent(), rows, deleted);
     }
 
     public Contract saveContract(long schoolId, ContractRequest req) {
@@ -355,44 +363,6 @@ public class BusinessService {
         }
         audit("PAYMENT_VOIDED", existing.schoolName() + ": " + rupees(existing.amount()) + " voided. Reason: " + why);
         return store.payments().stream().filter(p -> p.id() == id).findFirst().orElse(existing);
-    }
-
-    // ================================================================== plans
-
-    public List<Plan> plans() {
-        return store.plans();
-    }
-
-    public List<Plan> savePlans(List<PlanRequest> requested) {
-        if (requested == null || requested.isEmpty()) throw new BadRequestException("Add at least one plan.");
-        List<Plan> plans = new ArrayList<>();
-        for (PlanRequest r : requested) {
-            if (r == null || r.name() == null || r.name().isBlank()) throw new BadRequestException("Every plan needs a name.");
-            if (r.minStudents() == null || r.minStudents() < 0) {
-                throw new BadRequestException("Plan " + r.name().trim() + " needs a first student number of 0 or more.");
-            }
-            if (r.maxStudents() != null && r.maxStudents() < r.minStudents()) {
-                throw new BadRequestException("Plan " + r.name().trim() + " ends before it starts.");
-            }
-            plans.add(new Plan(null, text(r.name(), 60, "plan name"), r.minStudents(), r.maxStudents(),
-                    money(r.annualPrice(), "yearly price of plan " + r.name().trim(), true),
-                    r.extraPerStudent() == null ? BigDecimal.ZERO.setScale(2) : money(r.extraPerStudent(), "extra price per student", true),
-                    r.setupFee() == null ? BigDecimal.ZERO.setScale(2) : money(r.setupFee(), "setup fee of plan " + r.name().trim(), true)));
-        }
-        plans.sort(Comparator.comparingInt(Plan::minStudents));
-        if (plans.get(0).minStudents() != 0) throw new BadRequestException("The first plan must start at 0 students.");
-        for (int i = 0; i < plans.size(); i++) {
-            Plan p = plans.get(i);
-            boolean last = i == plans.size() - 1;
-            if (!last && p.maxStudents() == null) throw new BadRequestException("Only the last plan can have no upper limit.");
-            if (!last && p.maxStudents() + 1 != plans.get(i + 1).minStudents()) {
-                throw new BadRequestException("Plan " + plans.get(i + 1).name() + " must start at " + (p.maxStudents() + 1)
-                        + " students, right after plan " + p.name() + ". There must be no gap or overlap.");
-            }
-        }
-        store.replacePlans(plans);
-        audit("PLANS_SAVED", plans.size() + " plans saved.");
-        return store.plans();
     }
 
     // ================================================================== costs
@@ -607,10 +577,13 @@ public class BusinessService {
             }
         }
         Books b = books();
-        Month m = month(b, YearMonth.now(clock));
+        YearMonth now = YearMonth.now(clock);
+        Month m = month(b, now);
+        BigDecimal average = averagePrice(b, results(b, reader.read(now), m));
+        BigDecimal price = average == null ? BigDecimal.ZERO : average;
         List<Projection> rows = counts.stream()
-                .map(n -> ProjectionCalculator.project(n, m.averagePrice(), m.lines(), b.prices(), b.settings())).toList();
-        return new ProjectionAnswer(m.averagePrice(), b.settings().schoolsPerServer(), rows);
+                .map(n -> ProjectionCalculator.project(n, price, m.lines(), now, b.prices(), b.settings())).toList();
+        return new ProjectionAnswer(average, !current(b).isEmpty(), b.settings().schoolsPerServer(), rows);
     }
 
     public Measured measureNow() {

@@ -22,9 +22,6 @@ public final class BusinessRequests {
 
     public record VoidRequest(String reason) { }
 
-    public record PlanRequest(String name, Integer minStudents, Integer maxStudents, BigDecimal annualPrice,
-                              BigDecimal extraPerStudent, BigDecimal setupFee) { }
-
     public record OracleSizeRequest(BigDecimal ocpus, BigDecimal memoryGb, BigDecimal diskGb, Integer vpu, Boolean freeAllowance) { }
 
     public record CostRequest(String name, CostCategory category, String provider, CalcMode calcMode, BigDecimal amount,

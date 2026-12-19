@@ -42,24 +42,6 @@ class BusinessValidationTest extends BusinessApiTestBase {
     }
 
     @Test
-    void planListsMustStartAtZeroAndHaveNoGapOrOverlap() throws Exception {
-        String ok = "[{\"name\":\"S\",\"minStudents\":0,\"maxStudents\":300,\"annualPrice\":18000,\"extraPerStudent\":0,\"setupFee\":3000},"
-                + "{\"name\":\"M\",\"minStudents\":301,\"maxStudents\":null,\"annualPrice\":32000,\"extraPerStudent\":0,\"setupFee\":5000}]";
-        putJson(BASE + "/plans", ok, 200);
-        String gap = ok.replace("\"minStudents\":301", "\"minStudents\":350");
-        String overlap = ok.replace("\"minStudents\":301", "\"minStudents\":250");
-        String notZero = ok.replace("\"minStudents\":0", "\"minStudents\":5");
-        String twoOpen = ok.replace("\"maxStudents\":300", "\"maxStudents\":null");
-        sentence(putJson(BASE + "/plans", gap, 400), "plan");
-        sentence(putJson(BASE + "/plans", overlap, 400), "plan");
-        sentence(putJson(BASE + "/plans", notZero, 400), "0");
-        sentence(putJson(BASE + "/plans", twoOpen, 400), "plan");
-        sentence(putJson(BASE + "/plans", "[]", 400), "plan");
-        // the failed saves left the good list in place
-        assertThat(getData(BASE + "/plans")).hasSize(2);
-    }
-
-    @Test
     void aVoidNeedsAReasonAndWorksOnce() throws Exception {
         long id = addPayment(schoolA, "100", "SUBSCRIPTION", "2026-12-01", 200).get("data").get("id").asLong();
         sentence(postJson(BASE + "/payments/" + id + "/void", "{\"reason\":\"\"}", 400), "reason");

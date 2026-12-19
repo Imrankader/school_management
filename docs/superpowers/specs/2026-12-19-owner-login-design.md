@@ -57,7 +57,7 @@ sees the profit, or tracking slows down or breaks the schools' own screens.
 | Overview | Month picker; four cards; 12-month chart; advice list; cost by category; financial year (April to March) |
 | Schools | One row per school: students, active users, requests, data size, agreed price, suggested price, cost share, profit, balance, status. "Set price" dialog. Note under the table about what the share means |
 | Payments | Add a payment, list with school and date filter, balance per school, "Void" with a reason |
-| Costs | Cost list, add and edit, "Enter real bill" per month, "Move to Oracle" dialog, Oracle price card with refresh, price plan table, settings |
+| Costs | Cost list, add and edit, "Enter real bill" per month, "Move to Oracle" dialog, Oracle price card with refresh, settings |
 | Future | Profit at 10, 25 and 50 schools and one number the owner types, with the assumptions listed beside it |
 
 Every estimate is labelled "estimate" and every entered bill "real bill". Empty states say what to enter first.
@@ -70,7 +70,6 @@ a `currency` column says otherwise.
 
 | Table | Columns |
 |---|---|
-| `business_plans` | id, name, min_students, max_students (null = no limit), annual_price, extra_per_student, setup_fee |
 | `business_contracts` | school_id (PK), school_name, agreed_annual_price, setup_fee, start_date, end_date (null = open), note, updated_by, updated_at |
 | `business_payments` | id, school_id, school_name, amount, type, paid_on, method, note, created_by, created_at, voided_at, void_reason |
 | `business_costs` | id, name, category, provider, calc_mode, amount, currency, billing_cycle, start_date, end_date, covered_by_credits, oracle_ocpus, oracle_memory_gb, oracle_disk_gb, oracle_vpu, oracle_free_allowance, note |
@@ -90,14 +89,8 @@ Payments are never deleted, only voided.
 
 ### Starting values
 
-Plans, from the user's price list, with the Very Large price corrected so it never drops below Large:
-
-| Plan | Students | Per year | Each student above 1,200 | Setup |
-|---|---|---|---|---|
-| Small | 0 to 300 | 18,000 | 0 | 3,000 |
-| Medium | 301 to 700 | 32,000 | 0 | 5,000 |
-| Large | 701 to 1,200 | 58,000 | 0 | 10,000 |
-| Very Large | 1,201 and more | 58,000 | 40 | 10,000 |
+There is no price list. The first release had one (table `business_plans`, taken from a PDF); the user asked on
+2026-12-20 for prices worked out from the real costs only. The old table may still exist and is not read.
 
 Settings: `usd_inr_rate` 93, `target_margin_percent` 40, `oracle_free_ocpu_hours` 1500, `oracle_free_gb_hours` 9000,
 `oracle_free_disk_gb` 200, `schools_per_server` 50 **(an assumption, not measured)**,
@@ -112,9 +105,9 @@ Costs and contracts start empty. The app must not invent them.
 
 "Today" and month borders use Asia/Kolkata. Work with 10 decimals and round to 2 (half up) only in results.
 
-**R1 Plan price.** Find the plan whose range contains the student count. Price = `annual_price +
-extra_per_student × max(0, students − (min_students − 1))`. 300 → 18,000; 301 → 32,000; 1,200 → 58,000;
-1,201 → 58,040; 1,500 → 70,000. Students are counted with `is_active` true or null.
+**R1 Yearly cost of a normal year.** Every regular cost still running on the last day of the month, as a full month
+(R4, R5) × 12. ONE_TIME costs are left out. A cost that ended during the month is left out, so a move between two
+servers is not counted twice. Students are counted with `is_active` true or null.
 
 **R2 Earned in a month.** For each contract: `agreed_annual_price / 12 × active days / days in month`, plus `setup_fee`
 in the month of `start_date`, plus payments of type TRAINING, MIGRATION or OTHER dated in that month and not voided.
@@ -140,11 +133,13 @@ share, not a bill, and the page says so.
 
 **R7 Profit.** `earned − cost`. Margin is `profit / earned × 100`, or empty when nothing was earned.
 
-**R8 Break-even.** `ceil(monthly cost × 12 / average yearly price)`. The average is over current contracts, or the
-first plan's price when there are none. ONE_TIME costs are left out.
+**R8 Break-even.** `ceil(R1 / average yearly price)`. The average is over current contracts. When there are none it is
+over the suggested prices (R9) of the active schools, and empty when those are unknown too.
 
-**R9 Suggested price.** The higher of the plan price and `yearly cost share / (1 − target margin / 100)`, the second
-rounded up to the next 500. Say which of the two decided it.
+**R9 Suggested price.** `(R1 × students / students of all active schools + support_cost_per_school_month × 12) /
+(1 − target margin / 100)`, rounded up to the next 500. Empty when no cost is entered or the school has no students.
+It is split by students and not by the month's use (R6), because use jumps about: early in a month one busy school
+would be asked to pay for everyone. The price goes down when more schools share the costs.
 
 **R10 Balance.** `setup_fee + agreed_annual_price × years started − SUBSCRIPTION and SETUP payments not voided`.
 Years started is 0 before `start_date`, otherwise 1 plus the full years up to today or `end_date`, whichever is first.
@@ -164,9 +159,9 @@ Shown in this order, only when the condition is true. Amounts use Indian groupin
 | Code | When | Text |
 |---|---|---|
 | `NO_COSTS` | no cost is active in the month | "Enter your hosting costs first. Without them the profit shown here is not real." |
-| `LOSS` | profit < 0 | "You are losing ₹{x} a month. {n} more schools at ₹{avg} a year would cover it." n = ceil(loss × 12 / average) |
-| `NO_PRICE` | active schools without a contract | "{n} schools use the app without an agreed price. At the plan price they would bring ₹{x} a year." |
-| `SCHOOL_LOSS` | one per school with status LOSS | "{school} pays ₹{a} a year but costs about ₹{b}. Ask for at least ₹{c} at renewal." c = R9 |
+| `LOSS` | profit < 0 | "You are losing ₹{x} a month. {n} more schools at ₹{avg} a year would cover it." n = ceil(loss × 12 / average). ONE_TIME costs of the month are named and left out of n; if they are the whole loss, the text says the regular costs are covered |
+| `NO_PRICE` | active schools without a contract | "{n} schools use the app without an agreed price. At the suggested price they would bring ₹{x} a year." The second sentence is left out when no price is known |
+| `SCHOOL_LOSS` | one per school whose agreed yearly price is below its yearly cost (R9 before the margin) | "{school} pays ₹{a} a year but costs about ₹{b}. Ask for at least ₹{c} at renewal." c = R9 |
 | `OVERDUE` | one per school with balance > 0 | "{school} still has to pay ₹{x}." |
 | `RENEWAL` | one per school whose subscription ends within 30 days or has ended | "{school}: the subscription ends on {date}. Agree the renewal now." / "{school}: the subscription ended on {date}." |
 | `ORACLE_SAVES` | recurring SERVER + DATABASE costs not on Oracle are above the full-price Oracle estimate for 2 / 12 / 50 | "Moving to Oracle would save about ₹{x} a month, even at full price." |
@@ -201,10 +196,10 @@ The advice never says a price was agreed or a saving is certain.
 ## 10. Errors
 
 - Amounts must be above zero for payments and not negative elsewhere, at most 99,999,999.99. An end date may not be before
-  the start date. Plans must start at 0, have no gap or overlap, and only the last one is open-ended.
+  the start date.
 - Wrong input gives 400 with a sentence the page shows as it is. An unknown id gives 404.
 - If one database cannot be measured, the page still opens, and says the size is incomplete.
-- Contract, payment, void, cost, bill, plan and settings changes are written to `audit_log`. Those rows have no school,
+- Contract, payment, void, cost, bill and settings changes are written to `audit_log`. Those rows have no school,
   so school admins do not see them.
 
 ## 11. Release notes

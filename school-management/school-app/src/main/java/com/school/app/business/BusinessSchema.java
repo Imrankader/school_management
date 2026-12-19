@@ -15,10 +15,6 @@ public final class BusinessSchema {
 
     public static List<String> statements() {
         return List.of(
-                "CREATE TABLE IF NOT EXISTS business_plans (" +
-                        "id BIGSERIAL PRIMARY KEY, name VARCHAR(60) NOT NULL, min_students INT NOT NULL, max_students INT, " +
-                        "annual_price NUMERIC(12,2) NOT NULL, extra_per_student NUMERIC(12,2) NOT NULL DEFAULT 0, " +
-                        "setup_fee NUMERIC(12,2) NOT NULL DEFAULT 0)",
                 "CREATE TABLE IF NOT EXISTS business_contracts (" +
                         "school_id BIGINT PRIMARY KEY, school_name VARCHAR(255) NOT NULL, " +
                         "agreed_annual_price NUMERIC(12,2) NOT NULL, setup_fee NUMERIC(12,2) NOT NULL DEFAULT 0, " +
@@ -69,12 +65,6 @@ public final class BusinessSchema {
                         "('B93298','Memory GB per hour',0.13947,'2026-12-19 00:00:00')," +
                         "('B91961','Block storage GB per month',2.37099,'2026-12-19 00:00:00')," +
                         "('B91962','Storage performance unit per month',0.158066,'2026-12-19 00:00:00') " +
-                        "ON CONFLICT (part_number) DO NOTHING",
-                "INSERT INTO business_plans (name, min_students, max_students, annual_price, extra_per_student, setup_fee) " +
-                        "SELECT v.* FROM (VALUES " +
-                        "('Small',0,300,18000,0,3000),('Medium',301,700,32000,0,5000)," +
-                        "('Large',701,1200,58000,0,10000),('Very Large',1201,NULL::int,58000,40,10000)" +
-                        ") AS v(name, min_students, max_students, annual_price, extra_per_student, setup_fee) " +
-                        "WHERE NOT EXISTS (SELECT 1 FROM business_plans)");
+                        "ON CONFLICT (part_number) DO NOTHING");
     }
 }

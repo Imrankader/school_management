@@ -33,6 +33,21 @@ public final class CostSharer {
         return out;
     }
 
+    /**
+     * A yearly cost split by the number of students only. Prices use this and not the month's use, which jumps about:
+     * on the first day of a month one busy school would be asked to pay for everyone.
+     */
+    public static Map<Long, BigDecimal> byStudents(BigDecimal total, List<SchoolFacts> schools) {
+        Map<Long, BigDecimal> out = new LinkedHashMap<>();
+        long[] w = schools.stream().mapToLong(SchoolFacts::students).toArray();
+        boolean nobody = java.util.Arrays.stream(w).sum() <= 0;
+        BigDecimal[] parts = nobody ? null : allocate(total.setScale(2, RoundingMode.HALF_UP), w);
+        for (int i = 0; i < schools.size(); i++) {
+            out.put(schools.get(i).id(), nobody ? BigDecimal.ZERO.setScale(2) : parts[i]);
+        }
+        return out;
+    }
+
     private static long[] weights(CostCategory category, List<SchoolFacts> schools) {
         ToLongFunction<SchoolFacts> basis = switch (category) {
             case SERVER, WEBSITE -> SchoolFacts::requests;
