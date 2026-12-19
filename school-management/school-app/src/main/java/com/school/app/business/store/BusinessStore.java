@@ -116,6 +116,14 @@ public class BusinessStore {
         return jdbc.queryForObject("SELECT * FROM business_costs WHERE id = ?", COST, id);
     }
 
+    /** One transaction: the given costs get their new end dates and the Oracle cost is added. Nothing changes if any part fails. */
+    public Cost moveToOracle(Cost oracleCost, Map<Long, LocalDate> newEnds) {
+        return tx.execute(status -> {
+            newEnds.forEach((id, end) -> jdbc.update("UPDATE business_costs SET end_date = ? WHERE id = ?", date(end), id));
+            return saveCost(oracleCost);
+        });
+    }
+
     public List<Bill> bills() {
         return jdbc.query("SELECT * FROM business_cost_bills ORDER BY cost_id, bill_month", (rs, n) ->
                 new Bill(rs.getLong("cost_id"), YearMonth.from(rs.getDate("bill_month").toLocalDate()),

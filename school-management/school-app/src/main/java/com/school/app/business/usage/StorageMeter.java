@@ -45,6 +45,7 @@ public class StorageMeter {
                     + "WHERE table_schema = 'public' AND column_name = 'school_id') "
                     + "ORDER BY c.table_name, c.ordinal_position";
 
+    private volatile boolean lastComplete = true;
     private final Map<String, DataSource> dataSources;
     private final UsageStore store;
     private final Clock clock;
@@ -54,6 +55,11 @@ public class StorageMeter {
         this.dataSources = dataSources;
         this.store = store;
         this.clock = clock;
+    }
+
+    /** False when the latest measurement since this application started could not read every database. */
+    public boolean lastComplete() {
+        return lastComplete;
     }
 
     private LocalDate today() {
@@ -85,6 +91,7 @@ public class StorageMeter {
             }
         }
         store.saveStorage(today(), bySchool, total);
+        lastComplete = failed.isEmpty();
         return new StorageResult(failed.isEmpty(), failed);
     }
 
