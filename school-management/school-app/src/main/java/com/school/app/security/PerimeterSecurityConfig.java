@@ -1,6 +1,9 @@
 package com.school.app.security;
 
+import com.school.app.business.usage.UsageRecorder;
+import com.school.app.business.usage.UsageTrackingFilter;
 import com.school.auth.security.JwtAuthFilter;
+import com.school.auth.security.JwtUtil;
 import jakarta.servlet.DispatcherType;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -43,7 +46,8 @@ import java.util.function.Supplier;
 public class PerimeterSecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter,
+                                                   UsageRecorder usageRecorder, JwtUtil jwtUtil) throws Exception {
         http
             .csrf(AbstractHttpConfigurer::disable)
             .cors(Customizer.withDefaults())
@@ -87,6 +91,8 @@ public class PerimeterSecurityConfig {
                     .anyRequest().access(PerimeterSecurityConfig::authenticatedAndNotConfined)
             )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            // counts each school request for the owner's usage page; runs once the token has been checked
+            .addFilterAfter(new UsageTrackingFilter(usageRecorder, jwtUtil), UsernamePasswordAuthenticationFilter.class)
             // one Authorization header only: see SingleAuthorizationHeaderFilter
             .addFilterBefore(new SingleAuthorizationHeaderFilter(), JwtAuthFilter.class);
 

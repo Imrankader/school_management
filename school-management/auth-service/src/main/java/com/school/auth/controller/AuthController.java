@@ -11,6 +11,7 @@ import com.school.common.enums.Role;
 import com.school.common.exception.BadRequestException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,6 +29,7 @@ import java.util.List;
 public class AuthController {
 
     private final UserService userService;
+    private final ApplicationEventPublisher events;
 
     /**
      * POST /api/auth/register — Create a user.
@@ -54,6 +56,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse authResponse = userService.login(request);
+        publishLogin(authResponse);
         return ResponseEntity.ok(ApiResponse.success("Login successful", authResponse));
     }
 
@@ -63,6 +66,7 @@ public class AuthController {
     @PostMapping("/parent-login")
     public ResponseEntity<ApiResponse<AuthResponse>> parentLogin(@Valid @RequestBody com.school.auth.dto.ParentLoginRequest request) {
         AuthResponse authResponse = userService.parentLogin(request);
+        publishLogin(authResponse);
         return ResponseEntity.ok(ApiResponse.success("Login successful", authResponse));
     }
 
@@ -170,6 +174,17 @@ public class AuthController {
     @GetMapping("/audit-log")
     public ResponseEntity<ApiResponse<List<AuditLogDTO>>> getAuditLog() {
         return ResponseEntity.ok(ApiResponse.success(userService.getRecentAuditLog()));
+    }
+
+    /** Tells the usage counter about a school login. Counting must never break a login. */
+    private void publishLogin(AuthResponse response) {
+        try {
+            if (response.getSchoolId() != null) {
+                events.publishEvent(new com.school.common.module.LoginEvent(response.getUserId(), response.getSchoolId()));
+            }
+        } catch (RuntimeException ignored) {
+            // best effort
+        }
     }
 
     private boolean isAdminCaller() {
