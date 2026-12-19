@@ -58,14 +58,15 @@ export const FuturePage = () => {
 
   const d = state.data;
   const rows = [...d.rows].sort((a, b) => a.schools - b.schools);
-  const chart = rows.map((r) => ({ label: `${r.schools} schools`, income: Number(r.income), cost: Number(r.cost), profit: Number(r.profit) }));
+  const whole = (v) => Math.round(Number(v));
+  const chart = rows.map((r) => ({ label: `${r.schools} schools`, income: whole(r.income), cost: whole(r.cost), profit: whole(r.profit) }));
 
   return (
     <div style={{ opacity: state.status === 'loading' ? 0.6 : 1 }}>
       {header}
 
-      <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <section className="card" style={{ padding: '1rem 1.1rem', flex: '2 1 24rem', minWidth: 0 }}>
+      <div style={{ display: 'grid', gap: '1.25rem' }}>
+        <section className="card" style={{ padding: '1rem 1.1rem', minWidth: 0 }}>
           <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.15rem' }}>What a year could look like</h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', margin: '0 0 0.75rem' }}>Per year, if you had this many schools paying the average price.</p>
           <div className="table-responsive">
@@ -75,9 +76,9 @@ export const FuturePage = () => {
                 {rows.map((r) => (
                   <tr key={r.schools}>
                     <td style={{ fontWeight: 600 }}>{r.schools}{!FIXED.includes(r.schools) && <span className="badge badge-secondary" style={{ marginLeft: '0.4rem' }}>Your number</span>}</td>
-                    <td style={{ textAlign: 'right' }}>{rupees(r.income)}</td>
-                    <td style={{ textAlign: 'right' }}>{rupees(r.cost)}</td>
-                    <td style={{ textAlign: 'right', color: Number(r.profit) < 0 ? 'var(--danger)' : undefined, fontWeight: 600 }}>{rupees(r.profit)}</td>
+                    <td style={{ textAlign: 'right' }}>{rupees(whole(r.income))}</td>
+                    <td style={{ textAlign: 'right' }}>{rupees(whole(r.cost))}</td>
+                    <td style={{ textAlign: 'right', color: Number(r.profit) < 0 ? 'var(--danger)' : undefined, fontWeight: 600 }}>{rupees(whole(r.profit))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -108,7 +109,7 @@ export const FuturePage = () => {
           </div>
         </section>
 
-        <section className="card" style={{ padding: '1rem 1.1rem', flex: '1 1 18rem', minWidth: 0 }}>
+        <section className="card" style={{ padding: '1rem 1.1rem', minWidth: 0 }}>
           <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.6rem' }}>What this assumes</h2>
           <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.875rem', lineHeight: 1.7, color: 'var(--text-main)' }}>
             <li>Every school pays the average yearly price: <strong>{rupees(d.averagePrice)}</strong>. It is the average of your current agreed prices, or the smallest plan when there is none yet.</li>

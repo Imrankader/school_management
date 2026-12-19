@@ -319,7 +319,7 @@ export const CostsPage = () => {
                         <td>
                           {c.calcMode === 'ORACLE'
                             ? `Oracle price list (${c.oracle?.ocpus} OCPU, ${c.oracle?.memoryGb} GB, ${c.oracle?.diskGb} GB)`
-                            : `${rupees(c.amount)}${c.currency === 'USD' ? ' (US dollars)' : ''}, ${(CYCLE_LABEL[c.billingCycle] || '').toLowerCase()}`}
+                            : `${c.currency === 'USD' ? `$${Number(c.amount).toLocaleString('en-US')} (US dollars)` : rupees(c.amount)}, ${(CYCLE_LABEL[c.billingCycle] || '').toLowerCase()}`}
                         </td>
                         <td>{c.startDate}</td>
                         <td>{c.endDate || '–'}</td>
@@ -552,7 +552,7 @@ export const CostsPage = () => {
         )}>
         {move && (
           <form id="moveForm" onSubmit={doMove}>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: 0 }}>
+            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: 0, marginBottom: '1rem' }}>
               The costs you tick end the day before this date and an Oracle server starts on it. Old months keep their old figures.
             </p>
             <div className="form-group">
