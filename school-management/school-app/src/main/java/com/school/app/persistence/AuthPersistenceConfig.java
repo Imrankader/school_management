@@ -32,6 +32,10 @@ public class AuthPersistenceConfig {
                 "id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, permission_key VARCHAR(60) NOT NULL, " +
                 "allowed BOOLEAN NOT NULL DEFAULT false, " +
                 "CONSTRAINT uq_mgmt_perm_user_key UNIQUE (user_id, permission_key))");
+        // the owner (business) login: its own tables, only ever added to
+        for (String sql : com.school.app.business.BusinessSchema.statements()) {
+            ModuleJpa.runIdempotentDdl(dataSource, sql);
+        }
         return dataSource;
     }
 
