@@ -33,7 +33,7 @@ public class RoleCheckConstraintRepairRunner implements CommandLineRunner {
         try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
             stmt.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
             stmt.execute("ALTER TABLE users ADD CONSTRAINT users_role_check "
-                    + "CHECK (role IN ('SUPER_ADMIN','ADMIN','TEACHER','PARENT','SCHOOL_MANAGEMENT'))");
+                    + "CHECK (role IN ('SUPER_ADMIN','ADMIN','TEACHER','PARENT','SCHOOL_MANAGEMENT','BUSINESS_OWNER'))");
             log.info("users_role_check constraint verified/repaired");
         } catch (Exception e) {
             log.warn("Could not repair users_role_check constraint (non-fatal): {}", e.getMessage());

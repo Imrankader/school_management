@@ -118,6 +118,10 @@ public class UserService {
      * Register a new user. For PARENT role, studentId should be provided.
      */
     public AuthResponse register(RegisterRequest request) {
+        // Privileged accounts have their own screens (Super Admin only); this endpoint is for school staff and parents.
+        if (request.getRole() != Role.ADMIN && request.getRole() != Role.TEACHER && request.getRole() != Role.PARENT) {
+            throw new BadRequestException("This type of account cannot be created here.");
+        }
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new BadRequestException("Email is already registered: " + request.getEmail());
         }

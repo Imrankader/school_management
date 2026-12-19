@@ -52,7 +52,7 @@ public class DefaultSchoolMigrationRunner implements CommandLineRunner {
         log.info("Created default school '{}' (id={})", defaultSchool.getName(), defaultSchool.getId());
 
         List<User> toBackfill = userRepository.findAll().stream()
-                .filter(u -> u.getSchoolId() == null && u.getRole() != Role.SUPER_ADMIN)
+                .filter(u -> u.getSchoolId() == null && u.getRole() != Role.SUPER_ADMIN && u.getRole() != Role.BUSINESS_OWNER)
                 .toList();
         for (User user : toBackfill) {
             user.setSchoolId(defaultSchool.getId());

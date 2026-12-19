@@ -8,5 +8,6 @@ public enum Role {
     ADMIN,
     TEACHER,
     PARENT,
-    SCHOOL_MANAGEMENT
+    SCHOOL_MANAGEMENT,
+    BUSINESS_OWNER
 }

@@ -72,15 +72,19 @@ public class PerimeterSecurityConfig {
                     .requestMatchers("/api/auth/schools/me", "/api/auth/schools/me/modules").hasRole("ADMIN")
                     .requestMatchers("/api/auth/schools", "/api/auth/schools/**").hasRole("SUPER_ADMIN")
                     .requestMatchers("/api/auth/management-accounts/**").hasRole("SUPER_ADMIN")
+                    .requestMatchers("/api/auth/owner-accounts", "/api/auth/owner-accounts/**").hasRole("SUPER_ADMIN")
                     .requestMatchers("/api/management/**").hasRole("SCHOOL_MANAGEMENT")
+                    // the business owner's own area: prices, costs, profit -- only that role, nobody else
+                    .requestMatchers("/api/business", "/api/business/**").hasRole("BUSINESS_OWNER")
                     .requestMatchers("/api/auth/vacancies", "/api/auth/vacancies/**").hasRole("ADMIN")
                     // school-wide "back up, then clear all data": the school Admin only (the controller also checks)
                     .requestMatchers("/api/school/**").hasRole("ADMIN")
                     // ------------------------------------------------------------------------------------------
                     .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                    // SCHOOL_MANAGEMENT is confined to /api/management/** (and the theme GET, above) --
-                    // every other role just needs to be authenticated, same as before this role existed.
-                    .anyRequest().access(PerimeterSecurityConfig::authenticatedAndNotConfinedToManagement)
+                    // SCHOOL_MANAGEMENT is confined to /api/management/** and BUSINESS_OWNER to /api/business/**
+                    // (plus the theme GET, above) -- every other role just needs to be authenticated, same as
+                    // before these roles existed.
+                    .anyRequest().access(PerimeterSecurityConfig::authenticatedAndNotConfined)
             )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             // one Authorization header only: see SingleAuthorizationHeaderFilter
@@ -91,18 +95,19 @@ public class PerimeterSecurityConfig {
 
     /**
      * The catch-all's authorization rule: authenticated (a real token, not an anonymous principal) and not a
-     * SCHOOL_MANAGEMENT account -- that role only ever reaches this far for a path no earlier, more specific
-     * matcher above claimed, i.e. every business module's own API. Confining it here (an allow-list via
-     * exclusion) rather than deny-listing every business module's path prefix means a brand-new module never
-     * needs its own SCHOOL_MANAGEMENT carve-out to stay excluded.
+     * SCHOOL_MANAGEMENT or BUSINESS_OWNER account -- those roles only ever reach this far for a path no earlier,
+     * more specific matcher above claimed, i.e. every school module's own API. Confining them here (an allow-list
+     * via exclusion) rather than deny-listing every module's path prefix means a brand-new module never
+     * needs its own carve-out to stay excluded.
      */
-    private static AuthorizationDecision authenticatedAndNotConfinedToManagement(
+    private static AuthorizationDecision authenticatedAndNotConfined(
             Supplier<Authentication> authentication, RequestAuthorizationContext context) {
         Authentication auth = authentication.get();
         boolean authenticated = auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
-        boolean isManagementAccount = authenticated && auth.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_SCHOOL_MANAGEMENT".equals(a.getAuthority()));
-        return new AuthorizationDecision(authenticated && !isManagementAccount);
+        boolean isConfinedAccount = authenticated && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_SCHOOL_MANAGEMENT".equals(a.getAuthority())
+                        || "ROLE_BUSINESS_OWNER".equals(a.getAuthority()));
+        return new AuthorizationDecision(authenticated && !isConfinedAccount);
     }
 
     /**
