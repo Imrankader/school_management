@@ -59,3 +59,17 @@ export const addMonths = (month, delta) => {
   const year = Math.floor(total / 12);
   return `${year}-${String((total % 12) + 1).padStart(2, '0')}`;
 };
+
+/** Short form for chart axes: 1500 -> "₹1.5K", 250000 -> "₹2.5L", 20000000 -> "₹2Cr". */
+export const rupeesShort = (value) => {
+  const n = toNumber(value);
+  if (n === null) return '–';
+  const abs = Math.abs(n);
+  const trim = (x) => String(Math.round(x * 10) / 10);
+  let text;
+  if (abs >= 1e7) text = `${trim(abs / 1e7)}Cr`;
+  else if (abs >= 1e5) text = `${trim(abs / 1e5)}L`;
+  else if (abs >= 1e3) text = `${trim(abs / 1e3)}K`;
+  else text = trim(abs);
+  return `${n < 0 ? '-' : ''}₹${text}`;
+};

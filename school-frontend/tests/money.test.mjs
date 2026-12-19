@@ -43,3 +43,14 @@ test('addMonths moves across a year end', () => {
 test('currentMonth looks like yyyy-MM', () => {
   assert.match(currentMonth(), /^\d{4}-\d{2}$/);
 });
+
+test('rupeesShort keeps chart labels short', async () => {
+  const { rupeesShort } = await import('../src/utils/money.js');
+  assert.equal(rupeesShort(0), '₹0');
+  assert.equal(rupeesShort(950), '₹950');
+  assert.equal(rupeesShort(1500), '₹1.5K');
+  assert.equal(rupeesShort(250000), '₹2.5L');
+  assert.equal(rupeesShort(20000000), '₹2Cr');
+  assert.equal(rupeesShort(-1500), '-₹1.5K');
+  assert.equal(rupeesShort(null), '–');
+});
