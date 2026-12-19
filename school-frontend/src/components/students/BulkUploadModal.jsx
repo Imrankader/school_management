@@ -733,7 +733,7 @@ export const BulkUploadModal = ({ isOpen, onClose, onSuccess, targetClass }) => 
                     width: '60px',
                     height: '60px',
                     borderRadius: '50%',
-                    backgroundColor: '#eef2ff',
+                    backgroundColor: 'var(--primary-light)',
                     color: 'var(--primary)',
                     display: 'flex',
                     alignItems: 'center',

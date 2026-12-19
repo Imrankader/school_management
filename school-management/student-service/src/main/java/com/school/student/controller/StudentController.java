@@ -66,37 +66,83 @@ public class StudentController {
         return denyUnlessRole(authHeader, allowedRoles);
     }
 
+    /** Resolves the caller's schoolId from an external (JWT-bearing) request. Null for an internal call or an invalid token. */
+    private Long resolveSchoolId(String authHeader) {
+        if (authHeader == null) return null;
+        String token = jwtDecoder.extractRaw(authHeader);
+        return token != null ? jwtDecoder.getSchoolId(token) : null;
+    }
+
+    /**
+     * Resolves schoolId for an endpoint also called internally (no Authorization header, by the
+     * codebase's existing internal-call convention). An external (JWT-bearing) caller's own
+     * token always wins — schoolIdParam is only trusted when there is no Authorization header
+     * at all (a genuine internal caller), or when the caller is SUPER_ADMIN, who has no school
+     * of their own and must explicitly say which school they're acting on. Every other logged-in
+     * role must never be able to override their own schoolId via a query parameter.
+     */
+    private Long resolveSchoolId(String authHeader, Long schoolIdParam) {
+        if (authHeader == null) return schoolIdParam;
+        String token = jwtDecoder.extractRaw(authHeader);
+        if (token != null && jwtDecoder.isValidToken(token) && "SUPER_ADMIN".equalsIgnoreCase(jwtDecoder.getRole(token))) {
+            return schoolIdParam;
+        }
+        return resolveSchoolId(authHeader);
+    }
+
     /** GET /api/students */
     @GetMapping
     public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> searchStudents(
             @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "className", required = false) String className,
             @RequestParam(value = "status", required = false, defaultValue = "All") String status,
+            @RequestParam(value = "section", required = false) String section,
             @RequestParam(value = "page", defaultValue = "1") int page, // UI is 1-based, Spring Data is 0-based
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize,
+            @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        ResponseEntity<ApiResponse<java.util.Map<String, Object>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER");
+        ResponseEntity<ApiResponse<java.util.Map<String, Object>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER", "SUPER_ADMIN");
         if (denied != null) return denied;
 
+        Long schoolId = resolveSchoolId(authHeader, schoolIdParam);
+        if (schoolId == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("schoolId could not be resolved."));
+        }
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page - 1, pageSize, org.springframework.data.domain.Sort.by("name").ascending());
-        org.springframework.data.domain.Page<StudentDTO> studentPage = studentService.searchStudents(search, className, status, pageable);
+        org.springframework.data.domain.Page<StudentDTO> studentPage = studentService.searchStudents(search, className, status, section, pageable, schoolId);
 
         java.util.Map<String, Object> responseData = new java.util.HashMap<>();
         responseData.put("data", studentPage.getContent());
-        
+
         java.util.Map<String, Object> pagination = new java.util.HashMap<>();
         pagination.put("page", page);
         pagination.put("pageSize", pageSize);
         pagination.put("total", studentPage.getTotalElements());
         pagination.put("totalPages", studentPage.getTotalPages());
         responseData.put("pagination", pagination);
-        
+
         // Counts
-        responseData.put("totalStudents", studentService.countTotalStudents());
-        responseData.put("activeStudents", studentService.countActiveStudents());
-        responseData.put("inactiveStudents", studentService.countInactiveStudents());
+        responseData.put("totalStudents", studentService.countTotalStudents(schoolId));
+        responseData.put("activeStudents", studentService.countActiveStudents(schoolId));
+        responseData.put("inactiveStudents", studentService.countInactiveStudents(schoolId));
 
         return ResponseEntity.ok(ApiResponse.success(responseData));
+    }
+
+    /**
+     * GET /api/students/search-all-schools — Super Admin's "pick a student" search for Board
+     * Results, spanning every school at once (SUPER_ADMIN only — every other endpoint here is
+     * scoped to one school by design, so this one is deliberately narrow and separate).
+     */
+    @GetMapping("/search-all-schools")
+    public ResponseEntity<ApiResponse<List<StudentDTO>>> searchStudentsAcrossSchools(
+            @RequestParam(value = "search", required = false) String search,
+            @RequestParam(value = "className", required = false) String className,
+            @RequestParam(value = "limit", defaultValue = "50") int limit,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<StudentDTO>>> denied = denyUnlessRole(authHeader, "SUPER_ADMIN");
+        if (denied != null) return denied;
+        return ResponseEntity.ok(ApiResponse.success(studentService.searchStudentsAcrossSchools(search, className, limit)));
     }
 
     /** GET /api/students/class-summary — Student counts grouped by class in academic order */
@@ -105,16 +151,21 @@ public class StudentController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success(studentService.getClassStudentSummaries()));
+        return ResponseEntity.ok(ApiResponse.success(studentService.getClassStudentSummaries(resolveSchoolId(authHeader))));
     }
 
     /** GET /api/students/classes — Distinct classes existing in Student Directory */
     @GetMapping("/classes")
     public ResponseEntity<ApiResponse<List<String>>> getDistinctClasses(
+            @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<String>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER");
         if (denied != null) return denied;
-        List<String> classes = studentService.getDistinctClasses();
+        Long schoolId = resolveSchoolId(authHeader, schoolIdParam);
+        if (schoolId == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("schoolId could not be resolved."));
+        }
+        List<String> classes = studentService.getDistinctClasses(schoolId);
         return ResponseEntity.ok(ApiResponse.success(classes));
     }
 
@@ -122,20 +173,77 @@ public class StudentController {
     @GetMapping("/class/{className}/active")
     public ResponseEntity<ApiResponse<List<StudentDTO>>> getActiveStudentsByClass(
             @PathVariable("className") String className,
+            @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<StudentDTO>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER");
         if (denied != null) return denied;
-        List<StudentDTO> students = studentService.getActiveStudentsByClass(className);
+        Long schoolId = resolveSchoolId(authHeader, schoolIdParam);
+        if (schoolId == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("schoolId could not be resolved."));
+        }
+        List<StudentDTO> students = studentService.getActiveStudentsByClass(className, schoolId);
         return ResponseEntity.ok(ApiResponse.success(students));
+    }
+
+    /** GET /api/students/class/{className}/sections — Distinct sections this school's students use in a class */
+    @GetMapping("/class/{className}/sections")
+    public ResponseEntity<ApiResponse<List<String>>> getDistinctSectionsForClass(
+            @PathVariable("className") String className,
+            @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<String>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER");
+        if (denied != null) return denied;
+        Long schoolId = resolveSchoolId(authHeader, schoolIdParam);
+        if (schoolId == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("schoolId could not be resolved."));
+        }
+        return ResponseEntity.ok(ApiResponse.success(studentService.getDistinctSectionsForClass(className, schoolId)));
     }
 
     /** GET /api/students/active-by-class — All active students grouped by class */
     @GetMapping("/active-by-class")
     public ResponseEntity<ApiResponse<java.util.Map<String, List<StudentDTO>>>> getActiveStudentsGroupedByClass(
+            @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<java.util.Map<String, List<StudentDTO>>>> denied = denyUnlessRoleOrInternal(authHeader, "ADMIN", "TEACHER");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success(studentService.getActiveStudentsGroupedByClass()));
+        Long schoolId = resolveSchoolId(authHeader, schoolIdParam);
+        if (schoolId == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("schoolId could not be resolved."));
+        }
+        return ResponseEntity.ok(ApiResponse.success(studentService.getActiveStudentsGroupedByClass(schoolId)));
+    }
+
+    /**
+     * GET /api/students/class-birthdays -- PARENT only: upcoming birthdays in their own child's
+     * class and section (name + day/month only). Shown when the parent BIRTHDAYS module is on.
+     */
+    @GetMapping("/class-birthdays")
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getClassBirthdays(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> denied = denyUnlessRole(authHeader, "PARENT");
+        if (denied != null) return denied;
+        String token = jwtDecoder.extractRaw(authHeader);
+        Long studentId = jwtDecoder.getStudentId(token);
+        if (studentId == null) {
+            return ResponseEntity.ok(ApiResponse.success(List.of()));
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+                studentService.getClassBirthdays(studentId, jwtDecoder.getSchoolId(token), java.time.LocalDate.now())));
+    }
+
+    /**
+     * GET /api/students/school-birthdays -- TEACHER only: upcoming birthdays (next 7 days) of the
+     * school's students (name, class, section, day/month). Shown when the teacher BIRTHDAYS module is on.
+     */
+    @GetMapping("/school-birthdays")
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getSchoolBirthdays(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> denied = denyUnlessRole(authHeader, "TEACHER");
+        if (denied != null) return denied;
+        String token = jwtDecoder.extractRaw(authHeader);
+        return ResponseEntity.ok(ApiResponse.success(
+                studentService.getSchoolBirthdays(jwtDecoder.getSchoolId(token), java.time.LocalDate.now())));
     }
 
     /**
@@ -146,7 +254,9 @@ public class StudentController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<StudentDTO>> getStudentById(
             @PathVariable("id") Long id,
+            @RequestParam(value = "schoolId", required = false) Long schoolIdParam,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        Long schoolId = schoolIdParam;
         if (authHeader != null) {
             String token = jwtDecoder.extractRaw(authHeader);
             if (token == null || !jwtDecoder.isValidToken(token)) {
@@ -164,8 +274,9 @@ public class StudentController {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(ApiResponse.error("You are not authorized to view this student."));
             }
+            schoolId = jwtDecoder.getSchoolId(token);
         }
-        StudentDTO student = studentService.getStudentById(id);
+        StudentDTO student = studentService.getStudentById(id, schoolId);
         return ResponseEntity.ok(ApiResponse.success(student));
     }
 
@@ -190,7 +301,7 @@ public class StudentController {
                     .body(ApiResponse.error("Forbidden: you can only view your own children"));
         }
 
-        List<StudentDTO> students = studentService.getStudentsByParent(parentId);
+        List<StudentDTO> students = studentService.getStudentsByParent(parentId, jwtDecoder.getSchoolId(token));
         return ResponseEntity.ok(ApiResponse.success(students));
     }
 
@@ -201,7 +312,7 @@ public class StudentController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<StudentDTO>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        StudentDTO created = studentService.createStudent(dto);
+        StudentDTO created = studentService.createStudent(dto, resolveSchoolId(authHeader));
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Student created successfully", created));
@@ -214,7 +325,7 @@ public class StudentController {
                                                                   @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<StudentDTO>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        StudentDTO updated = studentService.updateStudent(id, dto);
+        StudentDTO updated = studentService.updateStudent(id, dto, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Student updated successfully", updated));
     }
 
@@ -229,7 +340,7 @@ public class StudentController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        studentService.resetParentPassword(id, body.get("newPassword"));
+        studentService.resetParentPassword(id, body.get("newPassword"), resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Parent login password updated", null));
     }
 
@@ -240,7 +351,7 @@ public class StudentController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        studentService.deleteStudent(id);
+        studentService.deleteStudent(id, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Student deleted successfully", null));
     }
 
@@ -254,7 +365,7 @@ public class StudentController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<java.util.Map<String, Object>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        long deleted = studentService.clearAllStudents();
+        long deleted = studentService.clearAllStudents(resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("All student records cleared",
                 java.util.Map.of("deletedCount", deleted)));
     }
@@ -268,7 +379,7 @@ public class StudentController {
         if (denied != null) return denied;
         String status = statusUpdate.get("status");
         boolean isActive = "ACTIVE".equalsIgnoreCase(status);
-        StudentDTO updated = studentService.updateStudentStatus(id, isActive);
+        StudentDTO updated = studentService.updateStudentStatus(id, isActive, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Student status updated successfully", updated));
     }
 
@@ -308,7 +419,7 @@ public class StudentController {
         }
 
         try {
-            ImportResult result = excelImportService.importStudents(file);
+            ImportResult result = excelImportService.importStudents(file, resolveSchoolId(authHeader));
             return ResponseEntity.ok(ApiResponse.success("Import completed", result));
         } catch (IOException e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -327,7 +438,7 @@ public class StudentController {
         ResponseEntity<ApiResponse<Object>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
         try {
-            byte[] excelBytes = excelExportService.generateBackup(className);
+            byte[] excelBytes = excelExportService.generateBackup(className, resolveSchoolId(authHeader));
             boolean isClassScoped = className != null && !className.isBlank()
                     && !"ALL".equalsIgnoreCase(className.trim()) && !"ALL CLASSES".equalsIgnoreCase(className.trim());
             String filename = isClassScoped
@@ -355,7 +466,7 @@ public class StudentController {
         ResponseEntity<ApiResponse<Object>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
         try {
-            byte[] templateBytes = excelImportService.generateTemplate(className);
+            byte[] templateBytes = excelImportService.generateTemplate(className, resolveSchoolId(authHeader));
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.parseMediaType(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
@@ -385,7 +496,7 @@ public class StudentController {
         if (denied != null) return denied;
 
         try {
-            com.school.student.dto.BulkUploadResult result = excelImportService.validateBulkUpload(file, className);
+            com.school.student.dto.BulkUploadResult result = excelImportService.validateBulkUpload(file, className, resolveSchoolId(request.getHeader("Authorization")));
             return ResponseEntity.ok(ApiResponse.success(result.getMessage(), result));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -408,7 +519,7 @@ public class StudentController {
         if (denied != null) return denied;
 
         try {
-            com.school.student.dto.BulkUploadResult result = excelImportService.processBulkUpload(file, className);
+            com.school.student.dto.BulkUploadResult result = excelImportService.processBulkUpload(file, className, resolveSchoolId(request.getHeader("Authorization")));
             return ResponseEntity.ok(ApiResponse.success(result.getMessage(), result));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

@@ -1,20 +1,10 @@
-# Runs the whole backend on one machine. Database is external (e.g. Neon), set in .env.
-x-common: &common
-  restart: unless-stopped
-  environment: &common-env
-    EUREKA_URL: http://service-registry:8761/eureka/
-    EUREKA_PREFER_IP: "false"
-    DB_USERNAME: ${DB_USERNAME}
-    DB_PASSWORD: ${DB_PASSWORD}
-    JWT_SECRET: ${JWT_SECRET}
-    CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
-
+# Runs the whole backend as ONE application behind Caddy. Databases are external (e.g. Neon), set in .env.
 services:
-  # Public HTTPS entry point. Caddy gets a free Let's Encrypt cert for API_DOMAIN and forwards to the gateway.
+  # Public HTTPS entry point. Caddy gets a free Let's Encrypt cert for API_DOMAIN and forwards to the app.
   caddy:
     image: caddy:2
     restart: unless-stopped
-    depends_on: [api-gateway]
+    depends_on: [app]
     environment:
       API_DOMAIN: ${API_DOMAIN}
     ports: ["80:80", "443:443"]
@@ -23,73 +13,20 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
-  service-registry:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: service-registry } }
-    environment:
-      EUREKA_HOSTNAME: service-registry
-
-  api-gateway:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: api-gateway } }
-    depends_on: [service-registry]
+  app:
+    build: { context: ., dockerfile: Dockerfile }
+    restart: unless-stopped
     expose: ["8080"]
     environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: api-gateway
-
-  auth-service:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: auth-service } }
-    depends_on: [service-registry]
-    environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: auth-service
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       AUTH_DB_URL: ${AUTH_DB_URL}
-
-  student-service:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: student-service } }
-    depends_on: [service-registry]
-    environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: student-service
       STUDENT_DB_URL: ${STUDENT_DB_URL}
-
-  academic-service:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: academic-service } }
-    depends_on: [service-registry]
-    environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: academic-service
       ACADEMIC_DB_URL: ${ACADEMIC_DB_URL}
-
-  attendance-service:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: attendance-service } }
-    depends_on: [service-registry]
-    environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: attendance-service
       ATTENDANCE_DB_URL: ${ATTENDANCE_DB_URL}
-
-  fee-service:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: fee-service } }
-    depends_on: [service-registry]
-    environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: fee-service
       FEE_DB_URL: ${FEE_DB_URL}
-
-  notification-service:
-    <<: *common
-    build: { context: ., dockerfile: Dockerfile.service, args: { MODULE: notification-service } }
-    depends_on: [service-registry]
-    environment:
-      <<: *common-env
-      EUREKA_HOSTNAME: notification-service
       NOTIFICATION_DB_URL: ${NOTIFICATION_DB_URL}
 
 volumes:

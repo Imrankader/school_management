@@ -20,7 +20,7 @@ import java.util.Map;
  * Global exception handler for auth-service.
  * Returns clean, structured JSON error responses.
  */
-@RestControllerAdvice
+@RestControllerAdvice(basePackages = "com.school.auth")
 @Slf4j
 public class GlobalExceptionHandler {
 

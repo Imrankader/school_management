@@ -16,20 +16,20 @@ export const Logo = ({ size = 34 }) => (
   >
     <defs>
       <linearGradient id="educore-tile" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor="#6366f1" />
-        <stop offset="0.55" stopColor="#4f46e5" />
-        <stop offset="1" stopColor="#3730a3" />
+        <stop offset="0" style={{ stopColor: 'var(--primary-bright)' }} />
+        <stop offset="0.55" style={{ stopColor: 'var(--primary)' }} />
+        <stop offset="1" style={{ stopColor: 'var(--primary-deep)' }} />
       </linearGradient>
       <linearGradient id="educore-page" x1="8" y1="14" x2="32" y2="29" gradientUnits="userSpaceOnUse">
         <stop offset="0" stopColor="#ffffff" />
-        <stop offset="1" stopColor="#e0e7ff" />
+        <stop offset="1" style={{ stopColor: 'var(--primary-border)' }} />
       </linearGradient>
       <radialGradient id="educore-spark" cx="0.3" cy="0.3" r="0.9">
         <stop offset="0" stopColor="#fde68a" />
         <stop offset="1" stopColor="#f59e0b" />
       </radialGradient>
       <filter id="educore-shadow" x="-20%" y="-10%" width="140%" height="140%">
-        <feDropShadow dx="0" dy="1.5" stdDeviation="1.6" floodColor="#1e1b4b" floodOpacity="0.35" />
+        <feDropShadow dx="0" dy="1.5" stdDeviation="1.6" style={{ floodColor: 'var(--ink)' }} floodOpacity="0.35" />
       </filter>
     </defs>
 

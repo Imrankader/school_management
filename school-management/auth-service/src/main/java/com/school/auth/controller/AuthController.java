@@ -11,6 +11,7 @@ import com.school.common.enums.Role;
 import com.school.common.exception.BadRequestException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,6 +29,7 @@ import java.util.List;
 public class AuthController {
 
     private final UserService userService;
+    private final ApplicationEventPublisher events;
 
     /**
      * POST /api/auth/register — Create a user.
@@ -54,6 +56,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse authResponse = userService.login(request);
+        publishLogin(authResponse);
         return ResponseEntity.ok(ApiResponse.success("Login successful", authResponse));
     }
 
@@ -63,6 +66,7 @@ public class AuthController {
     @PostMapping("/parent-login")
     public ResponseEntity<ApiResponse<AuthResponse>> parentLogin(@Valid @RequestBody com.school.auth.dto.ParentLoginRequest request) {
         AuthResponse authResponse = userService.parentLogin(request);
+        publishLogin(authResponse);
         return ResponseEntity.ok(ApiResponse.success("Login successful", authResponse));
     }
 
@@ -111,6 +115,49 @@ public class AuthController {
     }
 
     /**
+     * GET /api/auth/staff-birthdays — upcoming (next 7 days) teacher/admin birthdays of the caller's school,
+     * name + role + day/month only. ADMIN and TEACHER (enforced by the perimeter security config); the teacher
+     * portal shows it when the Birthdays module is on.
+     */
+    @GetMapping("/staff-birthdays")
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getStaffBirthdays() {
+        return ResponseEntity.ok(ApiResponse.success(userService.getStaffBirthdays()));
+    }
+
+    /**
+     * PUT /api/auth/staff/{id}/date-of-birth — Admin sets or clears a Teacher/Admin's date of birth.
+     * ADMIN only (enforced by SecurityConfig). Request body: { dateOfBirth: "yyyy-MM-dd" } (blank clears it).
+     */
+    @PutMapping("/staff/{id}/date-of-birth")
+    public ResponseEntity<ApiResponse<Void>> updateStaffDateOfBirth(
+            @PathVariable("id") Long id,
+            @RequestBody java.util.Map<String, String> body) {
+        String raw = body.get("dateOfBirth");
+        java.time.LocalDate dob;
+        try {
+            dob = raw == null || raw.isBlank() ? null : java.time.LocalDate.parse(raw.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new BadRequestException("Please enter a valid date of birth.");
+        }
+        userService.updateStaffDateOfBirth(id, dob);
+        return ResponseEntity.ok(ApiResponse.success("Date of birth updated", null));
+    }
+
+    /**
+     * PUT /api/auth/staff/{id}/class — Admin assigns or changes a Teacher's homeroom
+     * class/section. ADMIN only (enforced by SecurityConfig). Either field may be omitted/blank
+     * to clear it. The teacher must log in again for the change to take effect.
+     * Request body: { assignedClass, assignedSection }
+     */
+    @PutMapping("/staff/{id}/class")
+    public ResponseEntity<ApiResponse<Void>> updateAssignedClass(
+            @PathVariable("id") Long id,
+            @RequestBody java.util.Map<String, String> body) {
+        userService.updateAssignedClass(id, body.get("assignedClass"), body.get("assignedSection"));
+        return ResponseEntity.ok(ApiResponse.success("Assigned class updated", null));
+    }
+
+    /**
      * DELETE /api/auth/staff/{id} — Admin deletes a Teacher or Admin account. ADMIN only
      * (enforced by SecurityConfig). Refuses to delete your own account or the last admin.
      */
@@ -127,6 +174,17 @@ public class AuthController {
     @GetMapping("/audit-log")
     public ResponseEntity<ApiResponse<List<AuditLogDTO>>> getAuditLog() {
         return ResponseEntity.ok(ApiResponse.success(userService.getRecentAuditLog()));
+    }
+
+    /** Tells the usage counter about a school login. Counting must never break a login. */
+    private void publishLogin(AuthResponse response) {
+        try {
+            if (response.getSchoolId() != null) {
+                events.publishEvent(new com.school.common.module.LoginEvent(response.getUserId(), response.getSchoolId()));
+            }
+        } catch (RuntimeException ignored) {
+            // best effort
+        }
     }
 
     private boolean isAdminCaller() {

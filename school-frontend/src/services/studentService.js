@@ -1,6 +1,18 @@
 import api from './api';
 
 export const studentService = {
+  /** Parent: upcoming birthdays (today .. 7 days) in their own child's class and section. */
+  getClassBirthdays: async () => {
+    const response = await api.get('/api/students/class-birthdays');
+    return response.data;
+  },
+
+  /** Teacher portal: upcoming birthdays (today .. 7 days) of the school's students. */
+  getSchoolBirthdays: async () => {
+    const response = await api.get('/api/students/school-birthdays');
+    return response.data;
+  },
+
   getAllStudents: async (params = {}) => {
     const response = await api.get('/api/students', { params });
     return response.data;
@@ -18,6 +30,21 @@ export const studentService = {
 
   getActiveStudentsByClass: async (className) => {
     const response = await api.get(`/api/students/class/${encodeURIComponent(className)}/active`);
+    return response.data;
+  },
+
+  // Sections this school's own students actually use in a class — never a fixed A/B/C/D list.
+  getSectionsForClass: async (className) => {
+    const response = await api.get(`/api/students/class/${encodeURIComponent(className)}/sections`);
+    return response.data;
+  },
+
+  // Super Admin only: searches active students across every school at once (Board Results'
+  // "pick a student" flow has no school picker). Each match carries its own schoolId.
+  searchAcrossSchools: async ({ search, className, limit } = {}) => {
+    const response = await api.get('/api/students/search-all-schools', {
+      params: { search: search || undefined, className: className || undefined, limit: limit || undefined },
+    });
     return response.data;
   },
 

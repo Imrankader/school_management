@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * Global exception handler for academic-service.
  */
-@RestControllerAdvice
+@RestControllerAdvice(basePackages = "com.school.academic")
 @Slf4j
 public class GlobalExceptionHandler {
 

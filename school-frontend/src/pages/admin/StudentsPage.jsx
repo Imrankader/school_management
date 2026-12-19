@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { studentService } from '../../services/studentService';
 import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
+import { StudentPhoto, MissingPhotoAlert } from '../../components/common/StudentPhoto';
 import { BulkUploadModal } from '../../components/students/BulkUploadModal';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import {
@@ -31,8 +32,6 @@ import {
   ShieldOff,
   Copy
 } from 'lucide-react';
-
-const STANDARD_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export const StudentsPage = () => {
   // Navigation View: 'summary' (Class Student Summary) | 'class-details' (Selected Class Records)
@@ -94,10 +93,11 @@ export const StudentsPage = () => {
     photo: ''
   });
 
-  const [manualBloodGroup, setManualBloodGroup] = useState(false);
   const [viewingStudent, setViewingStudent] = useState(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sectionFilter, setSectionFilter] = useState('ALL');
+  // Sections actually used by this school's own students in the selected class — never a fixed list.
+  const [classSections, setClassSections] = useState([]);
 
   // Parent login — reset from inside the View Student modal
   const [showResetPassword, setShowResetPassword] = useState(false);
@@ -181,23 +181,17 @@ export const StudentsPage = () => {
       }, 250);
       return () => clearTimeout(timer);
     }
-  }, [classSearch, selectedClass, view]);
+  }, [classSearch, selectedClass, view, statusFilter, sectionFilter]);
 
   // Multi-field search across: Student Name, Admission/Roll Number, Father/Mother/Guardian Mobile
   // Strictly restricted to selectedClass and filtered by status & section
   const filteredStudents = useMemo(() => {
+    // status and section were already applied by the server (see loadStudentsForClass)
     let list = students;
-    if (statusFilter === 'ACTIVE') {
-      list = list.filter((s) => s.isActive !== false);
-    } else if (statusFilter === 'INACTIVE') {
-      list = list.filter((s) => s.isActive === false);
-    }
 
-    if (sectionFilter !== 'ALL') {
-      list = list.filter((s) => (s.section || '').trim().toUpperCase() === sectionFilter.toUpperCase());
+    if (!classSearch || !classSearch.trim()) {
+      return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
     }
-
-    if (!classSearch || !classSearch.trim()) return list;
     const q = classSearch.trim().toLowerCase();
     const rawDigits = q.replace(/\D/g, '');
 
@@ -231,7 +225,7 @@ export const StudentsPage = () => {
         ));
 
       return textMatch || phoneMatch;
-    });
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
   }, [students, classSearch, selectedClass]);
 
   // Master Search effect: Debounced search across all students in school, optionally
@@ -263,6 +257,7 @@ export const StudentsPage = () => {
       const res = await studentService.getAllStudents({
         search: trimmedQuery || undefined,
         className: masterClassFilter || undefined,
+        section: masterSectionFilter.trim() || undefined,
         page,
         pageSize: 50,
       });
@@ -289,9 +284,7 @@ export const StudentsPage = () => {
     const hasQuery = masterSearch && masterSearch.trim();
     if (!hasQuery && !masterClassFilter) return [];
 
-    const bySection = masterSectionFilter.trim()
-      ? masterStudents.filter((s) => (s.section || '').toLowerCase() === masterSectionFilter.trim().toLowerCase())
-      : masterStudents;
+    const bySection = masterStudents; // the section filter is applied by the server
 
     if (!hasQuery) return bySection;
 
@@ -367,12 +360,21 @@ export const StudentsPage = () => {
   };
 
   // Load students for a selected class with optional search and pagination
-  const loadStudentsForClass = async (className, searchParam = '', page = 1) => {
+  const loadStudentsForClass = async (
+    className,
+    searchParam = '',
+    page = 1,
+    filters = { status: statusFilter, section: sectionFilter },
+  ) => {
     try {
       setLoadingStudents(true);
+      // Status and section are filtered by the SERVER, before paging, so every page and the total reflect them
+      // (filtering the 20 rows of the current page in the browser hid students and left the pager wrong).
       const res = await studentService.getAllStudents({
         className: className,
         search: searchParam,
+        status: filters.status === 'ACTIVE' ? 'Active' : filters.status === 'INACTIVE' ? 'Inactive' : undefined,
+        section: filters.section && filters.section !== 'ALL' ? filters.section : undefined,
         page,
         pageSize: pagination.pageSize || 20,
       });
@@ -399,8 +401,24 @@ export const StudentsPage = () => {
   const handleOpenClassDetails = (className) => {
     setSelectedClass(className);
     setClassSearch('');
+    setSectionFilter('ALL');
+    setStatusFilter('ALL');
     setView('class-details');
-    loadStudentsForClass(className, '', 1);
+    loadStudentsForClass(className, '', 1, { status: 'ALL', section: 'ALL' });
+    loadSectionsForClass(className);
+  };
+
+  // Sections this school's own students actually use in this class, for the Section filter dropdown.
+  const loadSectionsForClass = async (className) => {
+    try {
+      const res = await studentService.getSectionsForClass(className);
+      const list = (res && res.success && Array.isArray(res.data)) ? res.data
+        : (Array.isArray(res) ? res : (res?.data?.data || []));
+      setClassSections(list);
+    } catch (err) {
+      console.error('Failed to load sections for class:', err);
+      setClassSections([]);
+    }
   };
 
   // Return to Class Student Summary view
@@ -408,6 +426,7 @@ export const StudentsPage = () => {
     setView('summary');
     setSelectedClass('');
     setClassSearch('');
+    setClassSections([]);
     loadClassSummaries();
   };
 
@@ -463,7 +482,6 @@ export const StudentsPage = () => {
   const handleOpenAdd = (prefillClass = '') => {
     setEditingStudent(null);
     setShowModalPassword(false);
-    setManualBloodGroup(false);
     setFormData({
       admNo: '',
       name: '',
@@ -491,7 +509,6 @@ export const StudentsPage = () => {
   const handleOpenEdit = (student) => {
     setEditingStudent(student);
     setShowModalPassword(false);
-    setManualBloodGroup(Boolean(student.bloodGroup) && !STANDARD_BLOOD_GROUPS.includes(student.bloodGroup));
     setFormData({
       admNo: student.admissionNumber || '',
       name: student.name || '',
@@ -610,6 +627,7 @@ export const StudentsPage = () => {
 
       if (view === 'class-details' && selectedClass) {
         loadStudentsForClass(selectedClass, classSearch, pagination.page);
+        loadSectionsForClass(selectedClass);
       }
       if (masterSearch) {
         handleMasterSearch(masterSearch, masterPagination.page);
@@ -800,8 +818,8 @@ export const StudentsPage = () => {
               {isMasterSearchActive && (
                 <span
                   style={{
-                    backgroundColor: '#eef2ff',
-                    color: '#4338ca',
+                    backgroundColor: 'var(--primary-light)',
+                    color: 'var(--primary-hover)',
                     padding: '0.15rem 0.55rem',
                     borderRadius: '9999px',
                     fontSize: '0.75rem',
@@ -924,8 +942,8 @@ export const StudentsPage = () => {
                   </div>
                   <span
                     style={{
-                      backgroundColor: '#eef2ff',
-                      color: '#4338ca',
+                      backgroundColor: 'var(--primary-light)',
+                      color: 'var(--primary-hover)',
                       padding: '0.2rem 0.6rem',
                       borderRadius: '9999px',
                       fontSize: '0.78rem',
@@ -978,9 +996,9 @@ export const StudentsPage = () => {
                         gap: '0.35rem',
                         padding: '0.25rem 0.6rem',
                         borderRadius: '4px',
-                        backgroundColor: '#eef2ff',
-                        color: '#3730a3',
-                        border: '1px solid #c7d2fe',
+                        backgroundColor: 'var(--primary-light)',
+                        color: 'var(--primary-deep)',
+                        border: '1px solid var(--primary-border)',
                         cursor: 'pointer',
                         fontSize: '0.8rem',
                         fontWeight: 600,
@@ -1061,8 +1079,8 @@ export const StudentsPage = () => {
                               onClick={() => handleOpenClassDetails(s.className)}
                               title={`Open ${toDisplayClassName(s.className)} records`}
                               style={{
-                                backgroundColor: '#eef2ff',
-                                color: '#3730a3',
+                                backgroundColor: 'var(--primary-light)',
+                                color: 'var(--primary-deep)',
                                 padding: '0.25rem 0.6rem',
                                 borderRadius: '4px',
                                 fontSize: '0.8rem',
@@ -1240,8 +1258,8 @@ export const StudentsPage = () => {
                           <td style={{ padding: '0.85rem 1rem', fontWeight: 600, color: 'var(--text-main)' }}>
                             <span
                               style={{
-                                backgroundColor: '#eef2ff',
-                                color: '#3730a3',
+                                backgroundColor: 'var(--primary-light)',
+                                color: 'var(--primary-deep)',
                                 padding: '0.25rem 0.65rem',
                                 borderRadius: '4px',
                                 fontSize: '0.85rem',
@@ -1479,10 +1497,9 @@ export const StudentsPage = () => {
                 title="Filter by Section"
               >
                 <option value="ALL">All Sections</option>
-                <option value="A">Section A</option>
-                <option value="B">Section B</option>
-                <option value="C">Section C</option>
-                <option value="D">Section D</option>
+                {classSections.map((sec) => (
+                  <option key={sec} value={sec}>Section {sec}</option>
+                ))}
               </select>
 
               <select
@@ -1976,40 +1993,13 @@ export const StudentsPage = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div className="form-group">
               <label className="form-label">Blood Group</label>
-              <select
+              <input
+                type="text"
                 className="form-input"
-                value={manualBloodGroup ? 'OTHER' : formData.bloodGroup}
-                onChange={(e) => {
-                  if (e.target.value === 'OTHER') {
-                    setManualBloodGroup(true);
-                    setFormData({ ...formData, bloodGroup: '' });
-                  } else {
-                    setManualBloodGroup(false);
-                    setFormData({ ...formData, bloodGroup: e.target.value });
-                  }
-                }}
-              >
-                <option value="">Select blood group</option>
-                <option value="A+">A+</option>
-                <option value="A-">A-</option>
-                <option value="B+">B+</option>
-                <option value="B-">B-</option>
-                <option value="AB+">AB+</option>
-                <option value="AB-">AB-</option>
-                <option value="O+">O+</option>
-                <option value="O-">O-</option>
-                <option value="OTHER">Other (specify)</option>
-              </select>
-              {manualBloodGroup && (
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ marginTop: '0.5rem' }}
-                  placeholder="Enter blood group"
-                  value={formData.bloodGroup}
-                  onChange={(e) => setFormData({ ...formData, bloodGroup: e.target.value })}
-                />
-              )}
+                placeholder="e.g. A+, O-"
+                value={formData.bloodGroup}
+                onChange={(e) => setFormData({ ...formData, bloodGroup: e.target.value })}
+              />
             </div>
             <div className="form-group">
               <label className="form-label">Joining Date</label>
@@ -2082,6 +2072,7 @@ export const StudentsPage = () => {
         onSuccess={() => {
           if (view === 'class-details' && selectedClass) {
             loadStudentsForClass(selectedClass, classSearch, pagination.page);
+            loadSectionsForClass(selectedClass);
           }
           if (masterSearch) {
             handleMasterSearch(masterSearch, 1);
@@ -2165,32 +2156,9 @@ export const StudentsPage = () => {
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <MissingPhotoAlert student={viewingStudent} />
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border-subtle)' }}>
-              {viewingStudent.photo ? (
-                <img
-                  src={viewingStudent.photo}
-                  alt={viewingStudent.name}
-                  style={{ width: '46px', height: '46px', borderRadius: 'var(--radius-md)', objectFit: 'cover', border: '1px solid var(--primary-border)' }}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: '46px',
-                    height: '46px',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--primary-light)',
-                    color: 'var(--primary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '1.2rem',
-                    fontWeight: 700,
-                    border: '1px solid var(--primary-border)',
-                  }}
-                >
-                  {(viewingStudent.name?.[0] || 'S').toUpperCase()}
-                </div>
-              )}
+              <StudentPhoto student={viewingStudent} size={72} />
               <div style={{ flex: 1 }}>
                 <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>{viewingStudent.name}</h4>
                 <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '2px' }}>

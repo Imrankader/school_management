@@ -2,7 +2,7 @@
 Write-Host "Stopping School Management System processes..." -ForegroundColor Yellow
 
 # Terminate java and node processes running from this workspace
-$ports = @(8761, 8080, 8081, 8082, 8083, 8084, 8085, 8086, 5173)
+$ports = @(8080, 5173)
 foreach ($port in $ports) {
     $connections = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
     if ($connections) {

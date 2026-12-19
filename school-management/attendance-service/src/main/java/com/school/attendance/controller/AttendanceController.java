@@ -53,12 +53,39 @@ public class AttendanceController {
                 .body(ApiResponse.error("You are not authorized to perform this action."));
     }
 
+    /**
+     * Ownership check for reading ONE person's attendance. A PARENT may only read the attendance of the child linked
+     * to their own token (personType STUDENT and personId == the token's studentId); every other authenticated role
+     * keeps its existing access. 401 for a missing/invalid token, 403 for a parent asking about anyone else.
+     */
+    private <T> ResponseEntity<ApiResponse<T>> denyUnlessOwnerOrStaff(
+            String authHeader, com.school.common.enums.PersonType personType, Long personId) {
+        String token = jwtDecoder.extractRaw(authHeader);
+        if (token == null || !jwtDecoder.isValidToken(token)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error("Missing or invalid authentication token."));
+        }
+        if ("PARENT".equalsIgnoreCase(jwtDecoder.getRole(token))) {
+            Long linkedStudentId = jwtDecoder.getStudentId(token);
+            if (personType != com.school.common.enums.PersonType.STUDENT
+                    || linkedStudentId == null || !linkedStudentId.equals(personId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("You can only view the attendance of your linked child."));
+            }
+        }
+        return null;
+    }
+
     // ---- Attendance ----
 
     /** POST /api/attendance — Mark attendance */
     @PostMapping
-    public ResponseEntity<ApiResponse<AttendanceDTO>> markAttendance(@Valid @RequestBody AttendanceDTO dto) {
-        AttendanceDTO marked = attendanceService.markAttendance(dto);
+    public ResponseEntity<ApiResponse<AttendanceDTO>> markAttendance(
+            @Valid @RequestBody AttendanceDTO dto,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<AttendanceDTO>> denied = denyUnlessRole(authHeader, "ADMIN", "TEACHER");
+        if (denied != null) return denied;
+        AttendanceDTO marked = attendanceService.markAttendance(dto, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Attendance marked successfully", marked));
     }
@@ -67,8 +94,11 @@ public class AttendanceController {
     @GetMapping("/person/{personType}/{personId}")
     public ResponseEntity<ApiResponse<List<AttendanceDTO>>> getAttendanceByPerson(
             @PathVariable("personType") com.school.common.enums.PersonType personType,
-            @PathVariable("personId") Long personId) {
-        List<AttendanceDTO> attendance = attendanceService.getAttendanceByPerson(personType, personId);
+            @PathVariable("personId") Long personId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<AttendanceDTO>>> denied = denyUnlessOwnerOrStaff(authHeader, personType, personId);
+        if (denied != null) return denied;
+        List<AttendanceDTO> attendance = attendanceService.getAttendanceByPerson(personType, personId, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(attendance));
     }
 
@@ -76,16 +106,22 @@ public class AttendanceController {
     @GetMapping("/today/{personType}/{personId}")
     public ResponseEntity<ApiResponse<AttendanceDTO>> getTodayAttendance(
             @PathVariable("personType") com.school.common.enums.PersonType personType,
-            @PathVariable("personId") Long personId) {
-        AttendanceDTO attendance = attendanceService.getTodayAttendance(personType, personId);
+            @PathVariable("personId") Long personId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<AttendanceDTO>> denied = denyUnlessOwnerOrStaff(authHeader, personType, personId);
+        if (denied != null) return denied;
+        AttendanceDTO attendance = attendanceService.getTodayAttendance(personType, personId, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(attendance));
     }
 
     /** GET /api/attendance/today/{personType} — Today's attendance for all persons of a type */
     @GetMapping("/today/{personType}")
     public ResponseEntity<ApiResponse<List<AttendanceDTO>>> getTodayAttendanceAll(
-            @PathVariable("personType") com.school.common.enums.PersonType personType) {
-        List<AttendanceDTO> attendance = attendanceService.getTodayAttendanceAll(personType);
+            @PathVariable("personType") com.school.common.enums.PersonType personType,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<AttendanceDTO>>> denied = denyUnlessRole(authHeader, "ADMIN", "TEACHER", "SUPER_ADMIN");
+        if (denied != null) return denied;
+        List<AttendanceDTO> attendance = attendanceService.getTodayAttendanceAll(personType, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(attendance));
     }
 
@@ -95,9 +131,12 @@ public class AttendanceController {
             @RequestParam("date") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
             @RequestParam("entityType") com.school.common.enums.PersonType entityType,
             @RequestParam(value = "classId", required = false) String classId,
-            @RequestParam(value = "sectionId", required = false) String sectionId) {
+            @RequestParam(value = "sectionId", required = false) String sectionId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
-        List<AttendanceDTO> attendanceList = attendanceService.getAttendanceByDateAndType(date, entityType);
+        ResponseEntity<ApiResponse<Map<String, Object>>> denied = denyUnlessRole(authHeader, "ADMIN", "TEACHER", "SUPER_ADMIN");
+        if (denied != null) return denied;
+        List<AttendanceDTO> attendanceList = attendanceService.getAttendanceByDateAndType(date, entityType, resolveSchoolId(authHeader));
         long present = attendanceList.stream().filter(a -> a.getStatus() == com.school.common.enums.AttendanceStatus.PRESENT).count();
         long absent = attendanceList.stream().filter(a -> a.getStatus() == com.school.common.enums.AttendanceStatus.ABSENT).count();
 
@@ -113,8 +152,9 @@ public class AttendanceController {
 
     /** GET /api/attendance/holidays — All holidays */
     @GetMapping("/holidays")
-    public ResponseEntity<ApiResponse<List<Holiday>>> getAllHolidays() {
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllHolidays()));
+    public ResponseEntity<ApiResponse<List<Holiday>>> getAllHolidays(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllHolidays(resolveSchoolId(authHeader))));
     }
 
     /** POST /api/attendance/holidays — Create holiday (Admin only) */
@@ -124,7 +164,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Holiday>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        Holiday created = attendanceService.createHoliday(holiday);
+        Holiday created = attendanceService.createHoliday(holiday, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Holiday created", created));
     }
@@ -136,7 +176,7 @@ public class AttendanceController {
                                                                @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Holiday>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success("Holiday updated", attendanceService.updateHoliday(id, holiday)));
+        return ResponseEntity.ok(ApiResponse.success("Holiday updated", attendanceService.updateHoliday(id, holiday, resolveSchoolId(authHeader))));
     }
 
     /** DELETE /api/attendance/holidays/{id} — Delete holiday */
@@ -146,7 +186,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        attendanceService.deleteHoliday(id);
+        attendanceService.deleteHoliday(id, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Holiday deleted", null));
     }
 
@@ -188,15 +228,15 @@ public class AttendanceController {
                     .body(ApiResponse.error("Leave reason is required."));
         }
 
-        LeaveRecordDTO saved = attendanceService.submitLeave(studentId, parentId, request);
+        LeaveRecordDTO saved = attendanceService.submitLeave(studentId, parentId, request, jwtDecoder.getSchoolId(token));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Leave recorded successfully", saved));
     }
 
     /**
-     * GET /api/attendance/leave/teacher — Teacher view:
-     * Only returns leave records belonging to students from the teacher's assigned class/section.
-     * Access restriction enforced on backend via JWT claims.
+     * GET /api/attendance/leave/teacher — Teacher view: every student's leave record at this
+     * school, not just the teacher's own assigned class — a teacher may need to know who is out
+     * even outside their own class. Access restriction enforced on backend via JWT claims.
      */
     @GetMapping("/leave/teacher")
     public ResponseEntity<ApiResponse<List<LeaveRecordDTO>>> getTeacherLeave(HttpServletRequest httpRequest) {
@@ -214,10 +254,7 @@ public class AttendanceController {
                     .body(ApiResponse.error("Only teachers and administrators can view class leave records"));
         }
 
-        String assignedClass = jwtDecoder.getAssignedClass(token);
-        String assignedSection = jwtDecoder.getAssignedSection(token);
-
-        List<LeaveRecordDTO> records = attendanceService.getTeacherLeaveRecords(assignedClass, assignedSection);
+        List<LeaveRecordDTO> records = attendanceService.getTeacherLeaveRecords(null, null, jwtDecoder.getSchoolId(token));
         return ResponseEntity.ok(ApiResponse.success(records));
     }
 
@@ -229,7 +266,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<LeaveRecordDTO>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllLeaveRecordsEnriched()));
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllLeaveRecordsEnriched(resolveSchoolId(authHeader))));
     }
 
     /**
@@ -252,7 +289,7 @@ public class AttendanceController {
                     .body(ApiResponse.error("No student linked to your parent account. Contact admin."));
         }
 
-        List<LeaveRecordDTO> requests = attendanceService.getMyLeaveRecordsByStudent(studentId);
+        List<LeaveRecordDTO> requests = attendanceService.getMyLeaveRecordsByStudent(studentId, jwtDecoder.getSchoolId(token));
         return ResponseEntity.ok(ApiResponse.success(requests));
     }
 
@@ -303,7 +340,7 @@ public class AttendanceController {
         request.setReason(reason.trim());
         request.setSession(session.trim());
 
-        LeaveRecordDTO saved = attendanceService.submitAdminLeave(studentId, request);
+        LeaveRecordDTO saved = attendanceService.submitAdminLeave(studentId, request, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Leave recorded and the parent notified", saved));
     }
@@ -340,7 +377,7 @@ public class AttendanceController {
         }
 
         com.school.attendance.entity.TeacherLeaveRequest saved =
-                attendanceService.submitTeacherLeave(teacherId, request.getTeacherName().trim(), assignedClass, assignedSection, request);
+                attendanceService.submitTeacherLeave(teacherId, request.getTeacherName().trim(), assignedClass, assignedSection, request, jwtDecoder.getSchoolId(token));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Leave recorded successfully", saved));
     }
 
@@ -353,7 +390,7 @@ public class AttendanceController {
         ResponseEntity<ApiResponse<List<com.school.attendance.entity.TeacherLeaveRequest>>> denied =
                 denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllTeacherLeave()));
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllTeacherLeave(resolveSchoolId(authHeader))));
     }
 
     /**
@@ -365,8 +402,9 @@ public class AttendanceController {
         ResponseEntity<ApiResponse<List<com.school.attendance.entity.TeacherLeaveRequest>>> denied =
                 denyUnlessRole(authHeader, "TEACHER");
         if (denied != null) return denied;
-        Long teacherId = jwtDecoder.getUserId(jwtDecoder.extractRaw(authHeader));
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getMyTeacherLeave(teacherId)));
+        String token = jwtDecoder.extractRaw(authHeader);
+        Long teacherId = jwtDecoder.getUserId(token);
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getMyTeacherLeave(teacherId, jwtDecoder.getSchoolId(token))));
     }
 
     // ---- Leave Reasons (Admin-managed, bilingual English + Tamil) ----
@@ -375,8 +413,9 @@ public class AttendanceController {
      * GET /api/attendance/leave-reasons — Active reasons for parent dropdown.
      */
     @GetMapping("/leave-reasons")
-    public ResponseEntity<ApiResponse<List<LeaveReason>>> getActiveLeaveReasons() {
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getActiveLeaveReasons()));
+    public ResponseEntity<ApiResponse<List<LeaveReason>>> getActiveLeaveReasons(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getActiveLeaveReasons(resolveSchoolId(authHeader))));
     }
 
     /**
@@ -387,7 +426,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<LeaveReason>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllLeaveReasons()));
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllLeaveReasons(resolveSchoolId(authHeader))));
     }
 
     /**
@@ -399,7 +438,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<LeaveReason>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        LeaveReason created = attendanceService.createLeaveReason(reason);
+        LeaveReason created = attendanceService.createLeaveReason(reason, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Leave reason created", created));
     }
@@ -414,7 +453,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<LeaveReason>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success("Leave reason updated", attendanceService.updateLeaveReason(id, reason)));
+        return ResponseEntity.ok(ApiResponse.success("Leave reason updated", attendanceService.updateLeaveReason(id, reason, resolveSchoolId(authHeader))));
     }
 
     /**
@@ -427,7 +466,7 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        attendanceService.deactivateLeaveReason(id);
+        attendanceService.deactivateLeaveReason(id, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Leave reason deactivated", null));
     }
 
@@ -440,6 +479,77 @@ public class AttendanceController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<LeaveReason>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        return ResponseEntity.ok(ApiResponse.success("Leave reason reactivated", attendanceService.reactivateLeaveReason(id)));
+        return ResponseEntity.ok(ApiResponse.success("Leave reason reactivated", attendanceService.reactivateLeaveReason(id, resolveSchoolId(authHeader))));
+    }
+
+    // ---- Leave Reasons (Super-Admin-managed, apply to every school) ----
+
+    /**
+     * GET /api/attendance/leave-reasons/global — Super Admin's list of reasons that apply to every school.
+     */
+    @GetMapping("/leave-reasons/global")
+    public ResponseEntity<ApiResponse<List<LeaveReason>>> getGlobalLeaveReasons(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<List<LeaveReason>>> denied = denyUnlessRole(authHeader, "SUPER_ADMIN");
+        if (denied != null) return denied;
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getGlobalLeaveReasons()));
+    }
+
+    /**
+     * POST /api/attendance/leave-reasons/global — Super Admin adds a reason visible to every school.
+     */
+    @PostMapping("/leave-reasons/global")
+    public ResponseEntity<ApiResponse<LeaveReason>> createGlobalLeaveReason(
+            @RequestBody LeaveReason reason,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<LeaveReason>> denied = denyUnlessRole(authHeader, "SUPER_ADMIN");
+        if (denied != null) return denied;
+        LeaveReason created = attendanceService.createGlobalLeaveReason(reason);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Global leave reason created", created));
+    }
+
+    /**
+     * PUT /api/attendance/leave-reasons/global/{id} — Super Admin updates a global reason's text.
+     */
+    @PutMapping("/leave-reasons/global/{id}")
+    public ResponseEntity<ApiResponse<LeaveReason>> updateGlobalLeaveReason(
+            @PathVariable("id") Long id,
+            @RequestBody LeaveReason reason,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<LeaveReason>> denied = denyUnlessRole(authHeader, "SUPER_ADMIN");
+        if (denied != null) return denied;
+        return ResponseEntity.ok(ApiResponse.success("Global leave reason updated", attendanceService.updateGlobalLeaveReason(id, reason)));
+    }
+
+    /**
+     * DELETE /api/attendance/leave-reasons/global/{id} — Super Admin deactivates a global reason for every school.
+     */
+    @DeleteMapping("/leave-reasons/global/{id}")
+    public ResponseEntity<ApiResponse<Void>> deactivateGlobalLeaveReason(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "SUPER_ADMIN");
+        if (denied != null) return denied;
+        attendanceService.deactivateGlobalLeaveReason(id);
+        return ResponseEntity.ok(ApiResponse.success("Global leave reason deactivated", null));
+    }
+
+    /**
+     * PUT /api/attendance/leave-reasons/global/{id}/reactivate — Super Admin re-enables a global reason.
+     */
+    @PutMapping("/leave-reasons/global/{id}/reactivate")
+    public ResponseEntity<ApiResponse<LeaveReason>> reactivateGlobalLeaveReason(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<LeaveReason>> denied = denyUnlessRole(authHeader, "SUPER_ADMIN");
+        if (denied != null) return denied;
+        return ResponseEntity.ok(ApiResponse.success("Global leave reason reactivated", attendanceService.reactivateGlobalLeaveReason(id)));
+    }
+
+    private Long resolveSchoolId(String authHeader) {
+        if (authHeader == null) return null;
+        String token = jwtDecoder.extractRaw(authHeader);
+        return token != null ? jwtDecoder.getSchoolId(token) : null;
     }
 }

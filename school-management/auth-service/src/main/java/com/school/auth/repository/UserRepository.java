@@ -18,6 +18,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    boolean existsByEmailIgnoreCase(String email);
+
     List<User> findByRole(Role role);
 
     Optional<User> findByRoleAndStudentId(Role role, Long studentId);
@@ -25,5 +27,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findFirstByRoleAndStudentId(Role role, Long studentId);
 
     Optional<User> findFirstByStudentId(Long studentId);
+
+    List<User> findBySchoolId(Long schoolId);
+
+    Optional<User> findFirstBySchoolIdAndRole(Long schoolId, Role role);
+
+    List<User> findByRoleAndSchoolId(Role role, Long schoolId);
+
+    Optional<User> findByIdAndSchoolId(Long id, Long schoolId);
+
+    void deleteBySchoolId(Long schoolId);
 
 }

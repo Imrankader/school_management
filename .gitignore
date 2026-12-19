@@ -35,3 +35,16 @@ Thumbs.db
 .agents/
 .claude/
 skills-lock.json
+
+# Pre-deploy DB backup dumps (local scratch, not source)
+.deploy-backups/
+.vercel
+.env*
+
+# Local staging: real env files / generated credentials never get committed
+staging/.env.staging
+staging/.env.staging.old
+staging/*.secret
+staging/credentials*
+staging/out/
+!staging/.env.staging.example

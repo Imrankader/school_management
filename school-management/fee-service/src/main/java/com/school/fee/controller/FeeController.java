@@ -88,7 +88,7 @@ public class FeeController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<ClassBillingSummaryDTO>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        List<ClassBillingSummaryDTO> summaries = feeService.getClassBillingSummaries();
+        List<ClassBillingSummaryDTO> summaries = feeService.getClassBillingSummaries(resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(summaries));
     }
 
@@ -99,7 +99,7 @@ public class FeeController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<StudentBillingRowDTO>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        List<StudentBillingRowDTO> rows = feeService.getStudentBillingForClass(className);
+        List<StudentBillingRowDTO> rows = feeService.getStudentBillingForClass(className, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(rows));
     }
 
@@ -116,7 +116,7 @@ public class FeeController {
             targetClass = "ALL";
         }
         try {
-            byte[] excelBytes = feeExcelService.generateTemplate(targetClass);
+            byte[] excelBytes = feeExcelService.generateTemplate(targetClass, resolveSchoolId(authHeader));
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.parseMediaType(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
@@ -142,7 +142,7 @@ public class FeeController {
         if (denied != null) return denied;
         String targetClass = (className != null && !className.trim().isEmpty()) ? className.trim() : "ALL";
         try {
-            BulkUploadBillingResult result = feeExcelService.processBulkUpload(targetClass, file);
+            BulkUploadBillingResult result = feeExcelService.processBulkUpload(targetClass, file, resolveSchoolId(authHeader));
             return ResponseEntity.ok(ApiResponse.success(result.getMessage(), result));
         } catch (Exception e) {
             log.error("Bulk billing upload failed for {}: {}", targetClass, e.getMessage());
@@ -158,7 +158,7 @@ public class FeeController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<FeeDTO>>> denied = denyUnlessAdminOrOwnChild(authHeader, studentId);
         if (denied != null) return denied;
-        List<FeeDTO> fees = feeService.getFeesByStudent(studentId);
+        List<FeeDTO> fees = feeService.getFeesByStudent(studentId, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(fees));
     }
 
@@ -169,7 +169,7 @@ public class FeeController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<FeeDTO>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        FeeDTO saved = feeService.createOrUpdateFee(dto);
+        FeeDTO saved = feeService.createOrUpdateFee(dto, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Billing record saved successfully", saved));
     }
@@ -181,7 +181,7 @@ public class FeeController {
                                                           @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<FeeDTO>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        FeeDTO updated = feeService.updateFee(id, dto);
+        FeeDTO updated = feeService.updateFee(id, dto, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success("Fee record updated", updated));
     }
 
@@ -193,9 +193,32 @@ public class FeeController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<Payment>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        Payment recorded = feeService.recordPayment(feeId, payment);
+        Payment recorded = feeService.recordPayment(feeId, payment, resolveSchoolId(authHeader));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Payment recorded", recorded));
+    }
+
+    /** PUT /api/fees/payments/{paymentId} — Correct a recorded payment (amount, date, method, note). ADMIN only. */
+    @PutMapping("/payments/{paymentId}")
+    public ResponseEntity<ApiResponse<Payment>> updatePayment(
+            @PathVariable("paymentId") Long paymentId,
+            @RequestBody Payment changes,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<Payment>> denied = denyUnlessRole(authHeader, "ADMIN");
+        if (denied != null) return denied;
+        Payment updated = feeService.updatePayment(paymentId, changes, resolveSchoolId(authHeader));
+        return ResponseEntity.ok(ApiResponse.success("Payment updated", updated));
+    }
+
+    /** DELETE /api/fees/payments/{paymentId} — Remove a recorded payment; the amount goes back onto the bill. ADMIN only. */
+    @DeleteMapping("/payments/{paymentId}")
+    public ResponseEntity<ApiResponse<Void>> deletePayment(
+            @PathVariable("paymentId") Long paymentId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        ResponseEntity<ApiResponse<Void>> denied = denyUnlessRole(authHeader, "ADMIN");
+        if (denied != null) return denied;
+        feeService.deletePayment(paymentId, resolveSchoolId(authHeader));
+        return ResponseEntity.ok(ApiResponse.success("Payment deleted", null));
     }
 
     /** GET /api/fees/{feeId}/payments — Get payment history for a fee */
@@ -205,18 +228,25 @@ public class FeeController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<Payment>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        List<Payment> payments = feeService.getPaymentsByFee(feeId);
+        List<Payment> payments = feeService.getPaymentsByFee(feeId, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(payments));
     }
 
-    /** GET /api/fees/student/{studentId}/payments — All payments for a student. ADMIN any; PARENT their own child only. */
+    /**
+     * GET /api/fees/student/{studentId}/payments — Payment history for a student (newest first),
+     * optionally narrowed to an inclusive fromDate/toDate range. ADMIN any; PARENT their own child only.
+     */
     @GetMapping("/student/{studentId}/payments")
     public ResponseEntity<ApiResponse<List<Payment>>> getPaymentsByStudent(
             @PathVariable("studentId") Long studentId,
+            @RequestParam(value = "fromDate", required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
+            @RequestParam(value = "toDate", required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<Payment>>> denied = denyUnlessAdminOrOwnChild(authHeader, studentId);
         if (denied != null) return denied;
-        List<Payment> payments = feeService.getPaymentsByStudent(studentId);
+        List<Payment> payments = feeService.getPaymentsByStudent(studentId, fromDate, toDate, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(payments));
     }
 
@@ -224,10 +254,20 @@ public class FeeController {
     @GetMapping("/payments/recent")
     public ResponseEntity<ApiResponse<List<RecentPaymentDTO>>> getRecentPayments(
             @RequestParam(value = "limit", defaultValue = "10") int limit,
+            @RequestParam(value = "fromDate", required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
+            @RequestParam(value = "toDate", required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         ResponseEntity<ApiResponse<List<RecentPaymentDTO>>> denied = denyUnlessRole(authHeader, "ADMIN");
         if (denied != null) return denied;
-        List<RecentPaymentDTO> payments = feeService.getRecentPayments(limit);
+        List<RecentPaymentDTO> payments = feeService.getRecentPayments(limit, fromDate, toDate, resolveSchoolId(authHeader));
         return ResponseEntity.ok(ApiResponse.success(payments));
+    }
+
+    private Long resolveSchoolId(String authHeader) {
+        if (authHeader == null) return null;
+        String token = jwtDecoder.extractRaw(authHeader);
+        return token != null ? jwtDecoder.getSchoolId(token) : null;
     }
 }

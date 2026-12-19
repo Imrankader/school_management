@@ -28,15 +28,21 @@ public class FeatureToggleService {
         teacher.put("HOMEWORK", "Homework");
         teacher.put("HOLIDAYS", "Holidays");
         teacher.put("LEAVE", "Leave");
+        teacher.put("SCHEDULE", "Daily Schedule");
+        teacher.put("BOARD_RESULTS", "Board Results");
         teacher.put("NOTIFICATIONS", "Announcements");
+        teacher.put("BIRTHDAYS", "Birthdays");
         MODULE_REGISTRY.put("TEACHER", teacher);
 
         Map<String, String> parent = new LinkedHashMap<>();
         parent.put("HOMEWORK", "Homework");
         parent.put("FEES", "Fees");
         parent.put("MARKS", "Marks");
+        parent.put("BOARD_RESULTS", "Board Results");
+        parent.put("SCHEDULE", "Daily Schedule");
         parent.put("LEAVE", "Leave");
         parent.put("NOTIFICATIONS", "Notifications");
+        parent.put("BIRTHDAYS", "Birthdays");
         MODULE_REGISTRY.put("PARENT", parent);
     }
 

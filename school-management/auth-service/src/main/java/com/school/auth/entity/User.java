@@ -61,4 +61,25 @@ public class User {
      */
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
+
+    /**
+     * The School (tenant) this user belongs to. Null only for SUPER_ADMIN users, who manage
+     * every school rather than belonging to one.
+     */
+    @Column(name = "school_id")
+    private Long schoolId;
+
+    /**
+     * Account status: "ACTIVE", "SUSPENDED" or "REVOKED". A plain String (not an enum) so it can be
+     * compared and stored without a converter.
+     */
+    @Column(nullable = false)
+    @Builder.Default
+    private String status = "ACTIVE";
+
+    /**
+     * Free-text job title / designation of the user (e.g. "Principal"). Optional.
+     */
+    @Column
+    private String designation;
 }

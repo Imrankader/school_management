@@ -1,7 +1,6 @@
 package com.school.academic.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,7 +17,17 @@ public class BoardResultDTO {
 
     private Long id;
 
-    @NotNull(message = "Student is required")
+    // The school this result's student actually belongs to. Required when Super Admin creates or
+    // edits a result; every other role's update leaves it untouched. Populated on every read.
+    private Long schoolId;
+
+    // Cross-school sharing, set only by Super Admin; independent of (and never implied by) schoolId.
+    // sharedWithAll / sharedWithSchoolId are the old single-choice fields, still read for
+    // backward compatibility; sharedWithSchoolIds (the checkbox picker) is the current one.
+    private Boolean sharedWithAll;
+    private Long sharedWithSchoolId;
+    private List<Long> sharedWithSchoolIds;
+
     private Long studentId;
 
     private String admissionNumber;
@@ -36,6 +45,12 @@ public class BoardResultDTO {
     private List<SubjectMarkDTO> subjects;
 
     private Double totalMarks;
+
+    private String schoolName;
+    private String area;
+    private String pincode;
+    private String schoolPhone;
+    private String photo;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

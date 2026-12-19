@@ -9,18 +9,17 @@
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>School Management System</name>
-    <description>Multi-module Spring Boot Microservices for School Management</description>
+    <description>School Management modular monolith: one Spring Boot application built from independent business modules</description>
 
     <modules>
         <module>school-common</module>
-        <module>service-registry</module>
-        <module>api-gateway</module>
         <module>auth-service</module>
         <module>student-service</module>
         <module>academic-service</module>
         <module>attendance-service</module>
         <module>fee-service</module>
         <module>notification-service</module>
+        <module>school-app</module>
     </modules>
 
     <properties>
@@ -29,7 +28,6 @@
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <spring.boot.version>3.3.4</spring.boot.version>
-        <spring.cloud.version>2023.0.3</spring.cloud.version>
         <jjwt.version>0.11.5</jjwt.version>
         <lombok.version>1.18.34</lombok.version>
     </properties>
@@ -41,14 +39,6 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
                 <version>${spring.boot.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <!-- Spring Cloud BOM -->
-            <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring.cloud.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

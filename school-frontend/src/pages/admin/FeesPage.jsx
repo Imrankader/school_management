@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { feeService } from '../../services/feeService';
 import { studentService } from '../../services/studentService';
 import { useToast } from '../../context/ToastContext';
@@ -32,6 +32,7 @@ import {
   XCircle,
   Users,
   Pencil,
+  Trash2,
   Download
 } from 'lucide-react';
 import { getClassAcademicRank, compareAcademicClasses, toDisplayClassName } from '../../utils/academicClassOrder';
@@ -49,6 +50,10 @@ export const FeesPage = () => {
   // Recent Payments Data (Section 4)
   const [recentPayments, setRecentPayments] = useState([]);
   const [loadingRecentPayments, setLoadingRecentPayments] = useState(false);
+  const [paymentsFromDate, setPaymentsFromDate] = useState('');
+  const [paymentsToDate, setPaymentsToDate] = useState('');
+  // A browser date box reports '' for a half-typed or impossible date (e.g. 31 Feb); badInput tells those apart from "empty".
+  const [paymentsBadInput, setPaymentsBadInput] = useState({ from: false, to: false });
 
   // Filters for Main View
   const [academicYearFilter, setAcademicYearFilter] = useState('2026-2027');
@@ -84,6 +89,15 @@ export const FeesPage = () => {
 
   // Record Payment Modal
   const [paymentModal, setPaymentModal] = useState(false);
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const paymentInFlight = useRef(false);
+
+  // Edit / delete a payment from Recent Payments
+  const [editingPayment, setEditingPayment] = useState(null); // the Recent Payments row being edited
+  const [paymentEditForm, setPaymentEditForm] = useState({ amountPaid: '', paymentDate: '', paymentMethod: 'ONLINE', note: '' });
+  const [savingPaymentEdit, setSavingPaymentEdit] = useState(false);
+  const [deletingPayment, setDeletingPayment] = useState(null); // the Recent Payments row to delete
+  const [deletingPaymentBusy, setDeletingPaymentBusy] = useState(false);
   const [selectedFeeForPayment, setSelectedFeeForPayment] = useState(null);
   const [paymentForm, setPaymentForm] = useState({
     amountPaid: 0,
@@ -102,7 +116,6 @@ export const FeesPage = () => {
 
   useEffect(() => {
     loadClassSummaries();
-    loadRecentPayments();
     loadAllActiveStudents();
   }, []);
 
@@ -178,7 +191,8 @@ export const FeesPage = () => {
   const loadRecentPayments = async () => {
     try {
       setLoadingRecentPayments(true);
-      const res = await feeService.getRecentPayments(10);
+      const hasDateFilter = Boolean(paymentsFromDate || paymentsToDate);
+      const res = await feeService.getRecentPayments(hasDateFilter ? RECENT_PAYMENTS_RANGE_LIMIT : 10, paymentsFromDate, paymentsToDate);
       if (res && res.success && Array.isArray(res.data)) {
         setRecentPayments(res.data);
       } else if (Array.isArray(res)) {
@@ -269,6 +283,97 @@ export const FeesPage = () => {
       maximumFractionDigits: 2,
     });
   };
+
+  // ---- Recent Payments: collection summary for the selected date range ----
+  const RECENT_PAYMENTS_RANGE_LIMIT = 500; // must match the limit sent by loadRecentPayments for a date range
+  const toLocalISO = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  // What is wrong with the typed dates, if anything: { message, from, to } (from/to = which box to outline in red).
+  const paymentsDateIssue = useMemo(() => {
+    const MIN_YEAR = 2000;
+    const check = (value, bad, label) => {
+      if (bad) return `The "${label}" date is incomplete or not a real date (for example 31 Feb). Please correct it.`;
+      if (!value) return null;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+      const [y, mo, d] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+      const real = m && new Date(y, mo - 1, d).getMonth() === mo - 1 && new Date(y, mo - 1, d).getDate() === d;
+      if (!real) return `The "${label}" date is not valid. Please check the day, month and year.`;
+      if (y < MIN_YEAR) return `The "${label}" date has the year ${m[1]}, which looks like a typing mistake. Please check it.`;
+      return null;
+    };
+    const fromMsg = check(paymentsFromDate, paymentsBadInput.from, 'From');
+    if (fromMsg) return { message: fromMsg, from: true, to: false };
+    const toMsg = check(paymentsToDate, paymentsBadInput.to, 'To');
+    if (toMsg) return { message: toMsg, from: false, to: true };
+    if (paymentsFromDate && paymentsFromDate > toLocalISO(new Date())) {
+      return { message: 'The "From" date is in the future, so no payments can exist yet. Please choose an earlier date.', from: true, to: false };
+    }
+    if (paymentsFromDate && paymentsToDate && paymentsFromDate > paymentsToDate) {
+      return { message: 'The "From" date is after the "To" date. Please correct one of them.', from: true, to: true };
+    }
+    return null;
+  }, [paymentsFromDate, paymentsToDate, paymentsBadInput]);
+
+  // Reload whenever the Recent Payments date range changes (including back to "no filter"), but never for a wrong range.
+  useEffect(() => {
+    if (paymentsDateIssue) {
+      setRecentPayments([]);
+      setLoadingRecentPayments(false);
+      return;
+    }
+    loadRecentPayments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentsFromDate, paymentsToDate, paymentsDateIssue]);
+
+  const paymentSummary = useMemo(() => {
+    if (!paymentsFromDate && !paymentsToDate) return null;
+    const rows = recentPayments;
+    const students = new Set();
+    const byMethod = {};
+    const byDay = {};
+    const byClass = {};
+    let total = 0;
+    let highest = null;
+    let minDate = null;
+    let maxDate = null;
+    rows.forEach((p) => {
+      const amt = Number(p.amountPaid || 0);
+      total += amt;
+      students.add(p.studentId);
+      const method = (p.paymentMethod || 'ONLINE').toUpperCase();
+      byMethod[method] = byMethod[method] || { amount: 0, count: 0 };
+      byMethod[method].amount += amt;
+      byMethod[method].count += 1;
+      if (p.paymentDate) {
+        byDay[p.paymentDate] = (byDay[p.paymentDate] || 0) + amt;
+        if (!minDate || p.paymentDate < minDate) minDate = p.paymentDate;
+        if (!maxDate || p.paymentDate > maxDate) maxDate = p.paymentDate;
+      }
+      const cls = p.className && p.className !== '-' ? p.className : 'Unknown';
+      byClass[cls] = (byClass[cls] || 0) + amt;
+      if (!highest || amt > highest.amount) highest = { amount: amt, name: p.studentName };
+    });
+    const top = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])[0] || null;
+    const from = paymentsFromDate || minDate;
+    const to = paymentsToDate || maxDate;
+    const days = from && to
+      ? Math.max(1, Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 86400000) + 1)
+      : 1;
+    return {
+      total,
+      count: rows.length,
+      studentCount: students.size,
+      average: rows.length ? total / rows.length : 0,
+      highest,
+      days,
+      perDay: total / days,
+      bestDay: top(byDay),
+      topClass: top(byClass),
+      methods: Object.entries(byMethod).sort((a, b) => b[1].amount - a[1].amount),
+      truncated: rows.length >= RECENT_PAYMENTS_RANGE_LIMIT,
+    };
+  }, [recentPayments, paymentsFromDate, paymentsToDate]);
 
   // Format Date
   const formatDate = (dateStr) => {
@@ -525,12 +630,83 @@ export const FeesPage = () => {
     setPaymentModal(true);
   };
 
+  // ---- Edit / delete a recorded payment (Recent Payments) ----
+  const refreshAfterPaymentChange = () => {
+    loadRecentPayments();
+    loadClassSummaries(); // the class totals (paid, outstanding, status) move with the payment
+    if (selectedClass) loadStudentBillingForClass(selectedClass);
+  };
+
+  const openPaymentEdit = (p) => {
+    setPaymentEditForm({
+      amountPaid: String(p.amountPaid ?? ''),
+      paymentDate: p.paymentDate || '',
+      paymentMethod: (p.paymentMethod || 'ONLINE').toUpperCase(),
+      note: p.note || '',
+    });
+    setEditingPayment(p);
+  };
+
+  const handlePaymentEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingPayment || savingPaymentEdit) return;
+    const amount = parseFloat(paymentEditForm.amountPaid);
+    if (!(amount > 0)) {
+      addToast('Enter an amount greater than zero.', 'warning');
+      return;
+    }
+    if (!paymentEditForm.paymentDate) {
+      addToast('Payment date is required.', 'warning');
+      return;
+    }
+    if (paymentEditForm.paymentDate > toLocalISO(new Date())) {
+      addToast('The payment date cannot be in the future.', 'warning');
+      return;
+    }
+    try {
+      setSavingPaymentEdit(true);
+      await feeService.updatePayment(editingPayment.id, {
+        amountPaid: amount,
+        paymentDate: paymentEditForm.paymentDate,
+        paymentMethod: paymentEditForm.paymentMethod,
+        note: paymentEditForm.note,
+      });
+      addToast('Payment updated.', 'success');
+      setEditingPayment(null);
+      refreshAfterPaymentChange();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update the payment.', 'error');
+    } finally {
+      setSavingPaymentEdit(false);
+    }
+  };
+
+  const confirmPaymentDelete = async () => {
+    if (!deletingPayment || deletingPaymentBusy) return;
+    try {
+      setDeletingPaymentBusy(true);
+      await feeService.deletePayment(deletingPayment.id);
+      addToast('Payment deleted.', 'success');
+      setDeletingPayment(null);
+      refreshAfterPaymentChange();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to delete the payment.', 'error');
+    } finally {
+      setDeletingPaymentBusy(false);
+    }
+  };
+
   const handleRecordPaymentSubmit = async (e) => {
     e.preventDefault();
+    // One submission at a time. The ref blocks a second click in the same instant (before React re-renders the disabled
+    // button), the state locks the button on screen. On a slow connection every extra click used to record the payment again.
+    if (paymentInFlight.current) return;
     if (!selectedFeeForPayment?.feeId) {
       addToast('Please save billing for this student before recording a payment.', 'error');
       return;
     }
+    paymentInFlight.current = true;
+    setPaymentSubmitting(true);
     try {
       await feeService.recordPayment(selectedFeeForPayment.feeId, {
         amountPaid: parseFloat(paymentForm.amountPaid),
@@ -544,7 +720,18 @@ export const FeesPage = () => {
       loadStudentBillingForClass(selectedClass);
       loadRecentPayments();
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to record payment.', 'error');
+      const message = err.response?.data?.message || 'Failed to record payment.';
+      addToast(message, 'error');
+      if (/already recorded/i.test(message)) {
+        // The server saw this exact payment a moment ago: show what is really saved instead of leaving a stale form.
+        setPaymentModal(false);
+        setSelectedFeeForPayment(null);
+        loadStudentBillingForClass(selectedClass);
+        loadRecentPayments();
+      }
+    } finally {
+      paymentInFlight.current = false;
+      setPaymentSubmitting(false);
     }
   };
 
@@ -708,7 +895,7 @@ export const FeesPage = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))',
               gap: '1.25rem',
               marginBottom: '1.5rem',
             }}
@@ -1235,20 +1422,131 @@ export const FeesPage = () => {
                 <CreditCard size={17} style={{ color: '#047857' }} />
                 Recent Payments
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Latest transactions
+                  {(paymentsFromDate || paymentsToDate) ? 'Filtered transactions' : 'Latest transactions'}
                 </span>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={paymentsFromDate}
+                  max={paymentsToDate || undefined}
+                  onChange={(e) => {
+                    setPaymentsFromDate(e.target.value);
+                    setPaymentsBadInput((b) => ({ ...b, from: e.target.validity.badInput }));
+                  }}
+                  title="From date"
+                  aria-label="From date"
+                  aria-invalid={paymentsDateIssue?.from ? 'true' : undefined}
+                  style={{ height: '30px', fontSize: '0.75rem', padding: '0 0.4rem', ...(paymentsDateIssue?.from ? { borderColor: '#dc2626', boxShadow: '0 0 0 2px rgba(220,38,38,0.15)' } : null) }}
+                />
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>to</span>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={paymentsToDate}
+                  min={paymentsFromDate || undefined}
+                  onChange={(e) => {
+                    setPaymentsToDate(e.target.value);
+                    setPaymentsBadInput((b) => ({ ...b, to: e.target.validity.badInput }));
+                  }}
+                  title="To date"
+                  aria-label="To date"
+                  aria-invalid={paymentsDateIssue?.to ? 'true' : undefined}
+                  style={{ height: '30px', fontSize: '0.75rem', padding: '0 0.4rem', ...(paymentsDateIssue?.to ? { borderColor: '#dc2626', boxShadow: '0 0 0 2px rgba(220,38,38,0.15)' } : null) }}
+                />
+                {(paymentsFromDate || paymentsToDate || paymentsBadInput.from || paymentsBadInput.to) && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
+                    onClick={() => { setPaymentsFromDate(''); setPaymentsToDate(''); setPaymentsBadInput({ from: false, to: false }); }}
+                  >
+                    Clear
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
                   onClick={loadRecentPayments}
                   disabled={loadingRecentPayments}
+                  title="Refresh"
                 >
                   <RotateCcw size={12} className={loadingRecentPayments ? 'animate-spin' : ''} />
                 </button>
               </div>
+            </div>
+
+            {/* Collection summary for the selected dates */}
+            <div style={{ padding: '0.75rem 1.5rem', borderBottom: '1px solid var(--border-subtle)', backgroundColor: '#fbfdfc' }}>
+              {paymentsDateIssue ? (
+                <div
+                  role="alert"
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: '0.5rem',
+                    padding: '0.6rem 0.8rem', borderRadius: '6px',
+                    border: '1px solid #fcd34d', backgroundColor: '#fffbeb', color: '#92400e',
+                    fontSize: '0.82rem', fontWeight: 600,
+                  }}
+                >
+                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '1px' }} />
+                  <span>{paymentsDateIssue.message}</span>
+                </div>
+              ) : !paymentSummary ? (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  Pick a "from" and "to" date to see how much was collected in that period.
+                </div>
+              ) : loadingRecentPayments ? null : (
+                <div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.6rem' }}>
+                    {[
+                      { label: 'Total collected', value: formatCurrency(paymentSummary.total), sub: `${paymentSummary.days} day${paymentSummary.days === 1 ? '' : 's'} in range`, strong: true },
+                      { label: 'Payments received', value: paymentSummary.count.toLocaleString('en-IN'), sub: `from ${paymentSummary.studentCount.toLocaleString('en-IN')} student${paymentSummary.studentCount === 1 ? '' : 's'}` },
+                      { label: 'Average payment', value: formatCurrency(paymentSummary.average), sub: 'per transaction' },
+                      { label: 'Average per day', value: formatCurrency(paymentSummary.perDay), sub: 'across the whole range' },
+                      { label: 'Highest payment', value: paymentSummary.highest ? formatCurrency(paymentSummary.highest.amount) : '—', sub: paymentSummary.highest?.name || '' },
+                      { label: 'Best collection day', value: paymentSummary.bestDay ? formatCurrency(paymentSummary.bestDay[1]) : '—', sub: paymentSummary.bestDay ? formatDate(paymentSummary.bestDay[0]) : '' },
+                      { label: 'Top class', value: paymentSummary.topClass ? paymentSummary.topClass[0] : '—', sub: paymentSummary.topClass ? formatCurrency(paymentSummary.topClass[1]) : '' },
+                    ].map((c) => (
+                      <div
+                        key={c.label}
+                        style={{
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: '6px',
+                          padding: '0.55rem 0.75rem',
+                          backgroundColor: c.strong ? '#ecfdf5' : '#ffffff',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.03em', color: 'var(--text-muted)' }}>{c.label}</div>
+                        <div style={{ fontSize: c.strong ? '1.2rem' : '1.05rem', fontWeight: 700, color: c.strong ? '#047857' : 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{c.value}</div>
+                        {c.sub ? <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.sub}</div> : null}
+                      </div>
+                    ))}
+                  </div>
+
+                  {paymentSummary.methods.length > 0 && (
+                    <div style={{ marginTop: '0.6rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>By method:</span>
+                      {paymentSummary.methods.map(([method, m]) => (
+                        <span
+                          key={method}
+                          style={{ fontSize: '0.78rem', padding: '0.2rem 0.55rem', borderRadius: '999px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: 600 }}
+                        >
+                          {method}: {formatCurrency(m.amount)} · {m.count} payment{m.count === 1 ? '' : 's'}
+                          {paymentSummary.total > 0 ? ` · ${Math.round((m.amount / paymentSummary.total) * 100)}%` : ''}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {paymentSummary.truncated && (
+                    <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: '#b45309' }}>
+                      This range has more than {RECENT_PAYMENTS_RANGE_LIMIT} payments, so only the latest {RECENT_PAYMENTS_RANGE_LIMIT} are counted. Narrow the dates for exact totals.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="table-responsive">
@@ -1262,27 +1560,30 @@ export const FeesPage = () => {
                     <th style={{ padding: '0.75rem 1rem', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Method</th>
                     <th style={{ padding: '0.75rem 1rem', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Status</th>
                     <th style={{ padding: '0.75rem 1rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Note</th>
+                    <th style={{ padding: '0.75rem 1rem', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loadingRecentPayments ? (
                     <tr>
-                      <td colSpan="7" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
+                      <td colSpan="8" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
                           <RotateCcw size={18} className="animate-spin text-primary" />
                           <span style={{ fontSize: '0.85rem' }}>Loading recent transactions...</span>
                         </div>
                       </td>
                     </tr>
-                  ) : recentPayments.length === 0 ? (
+                  ) : paymentsDateIssue || recentPayments.length === 0 ? (
                     <tr>
-                      <td colSpan="7" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
+                      <td colSpan="8" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
                           <CreditCard size={28} style={{ opacity: 0.35 }} />
                           <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                            No recent payments recorded
+                            {paymentsDateIssue ? 'Payments are hidden until the dates are corrected' : 'No recent payments recorded'}
                           </span>
-                          <span style={{ fontSize: '0.8rem' }}>Payments collected will appear here automatically.</span>
+                          <span style={{ fontSize: '0.8rem' }}>
+                            {paymentsDateIssue ? 'Fix the date warning above, or press Clear.' : 'Payments collected will appear here automatically.'}
+                          </span>
                         </div>
                       </td>
                     </tr>
@@ -1349,6 +1650,27 @@ export const FeesPage = () => {
                         </td>
                         <td style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', color: 'var(--text-muted)', maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {p.note || '—'}
+                        </td>
+                        <td style={{ padding: '0.75rem 1rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            onClick={() => openPaymentEdit(p)}
+                            title="Edit this payment"
+                            aria-label={`Edit payment of ${p.studentName || 'student'}`}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            onClick={() => setDeletingPayment(p)}
+                            title="Delete this payment"
+                            aria-label={`Delete payment of ${p.studentName || 'student'}`}
+                            style={{ color: '#dc2626' }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -1978,18 +2300,150 @@ export const FeesPage = () => {
         }}
       />
 
+      {/* Edit a recorded payment (Recent Payments) */}
+      <Modal
+        isOpen={!!editingPayment}
+        onClose={() => { if (!savingPaymentEdit) setEditingPayment(null); }}
+        title="Edit Payment"
+        icon={Pencil}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditingPayment(null)} disabled={savingPaymentEdit}>
+              Cancel
+            </button>
+            <button type="submit" form="editPaymentForm" className="btn btn-primary" disabled={savingPaymentEdit}>
+              {savingPaymentEdit ? 'Saving…' : 'Save Changes'}
+            </button>
+          </>
+        }
+      >
+        <form id="editPaymentForm" onSubmit={handlePaymentEditSubmit}>
+          <div style={{ padding: '0.75rem', backgroundColor: '#f8fafc', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', border: '1px solid var(--border-subtle)' }}>
+            <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{editingPayment?.studentName}</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Class: {editingPayment?.className || '—'} | Adm No: {editingPayment?.admissionNumber || '—'}
+            </div>
+            <div style={{ marginTop: '0.4rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              The student's paid and outstanding amounts change by the difference when you save.
+            </div>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: '1rem' }}>
+            <label className="form-label" htmlFor="edit-payment-amount">Payment Amount (₹) *</label>
+            <input
+              id="edit-payment-amount"
+              type="number"
+              step="0.01"
+              min="0.01"
+              className="form-control"
+              required
+              value={paymentEditForm.amountPaid}
+              onChange={(e) => setPaymentEditForm({ ...paymentEditForm, amountPaid: e.target.value })}
+            />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: '1rem' }}>
+            <label className="form-label" htmlFor="edit-payment-date">Payment Date *</label>
+            <input
+              id="edit-payment-date"
+              type="date"
+              className="form-control"
+              required
+              max={toLocalISO(new Date())}
+              value={paymentEditForm.paymentDate}
+              onChange={(e) => setPaymentEditForm({ ...paymentEditForm, paymentDate: e.target.value })}
+            />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: '1rem' }}>
+            <label className="form-label" htmlFor="edit-payment-method">Payment Method</label>
+            <select
+              id="edit-payment-method"
+              className="form-control"
+              value={paymentEditForm.paymentMethod}
+              onChange={(e) => setPaymentEditForm({ ...paymentEditForm, paymentMethod: e.target.value })}
+            >
+              <option value="ONLINE">Online / UPI</option>
+              <option value="CASH">Cash</option>
+              <option value="BANK">Bank Transfer</option>
+              <option value="CHEQUE">Cheque</option>
+              {!['ONLINE', 'CASH', 'BANK', 'CHEQUE'].includes(paymentEditForm.paymentMethod) && (
+                <option value={paymentEditForm.paymentMethod}>{paymentEditForm.paymentMethod}</option>
+              )}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label" htmlFor="edit-payment-note">Note</label>
+            <input
+              id="edit-payment-note"
+              type="text"
+              className="form-control"
+              placeholder="e.g. Receipt #1042 / UPI Transaction ID"
+              value={paymentEditForm.note}
+              onChange={(e) => setPaymentEditForm({ ...paymentEditForm, note: e.target.value })}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete a recorded payment (Recent Payments) */}
+      <Modal
+        isOpen={!!deletingPayment}
+        onClose={() => { if (!deletingPaymentBusy) setDeletingPayment(null); }}
+        title="Delete Payment?"
+        icon={Trash2}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setDeletingPayment(null)} disabled={deletingPaymentBusy}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-danger" onClick={confirmPaymentDelete} disabled={deletingPaymentBusy}>
+              {deletingPaymentBusy ? 'Deleting…' : 'Delete Payment'}
+            </button>
+          </>
+        }
+      >
+        {deletingPayment && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+            <div style={{ padding: '0.75rem', backgroundColor: '#f8fafc', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ fontWeight: 600 }}>{deletingPayment.studentName}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Class: {deletingPayment.className || '—'} | Adm No: {deletingPayment.admissionNumber || '—'}
+              </div>
+              <div style={{ marginTop: '0.5rem', fontWeight: 700, color: '#047857', fontSize: '1.05rem' }}>
+                {formatCurrency(deletingPayment.amountPaid)}
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                {formatDate(deletingPayment.paymentDate)} · {(deletingPayment.paymentMethod || 'ONLINE').toUpperCase()}
+                {deletingPayment.note ? ` · ${deletingPayment.note}` : ''}
+              </div>
+            </div>
+            <div style={{ fontSize: '0.85rem', color: '#991b1b' }}>
+              This removes the payment and adds {formatCurrency(deletingPayment.amountPaid)} back to the student's outstanding amount. It cannot be undone.
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Record Payment Modal */}
       <Modal
         isOpen={paymentModal}
-        onClose={() => setPaymentModal(false)}
+        onClose={() => { if (!paymentSubmitting) setPaymentModal(false); }}
         title="Record Payment"
         footer={
           <>
-            <button type="button" className="btn btn-secondary" onClick={() => setPaymentModal(false)}>
+            <button type="button" className="btn btn-secondary" disabled={paymentSubmitting} onClick={() => setPaymentModal(false)}>
               Cancel
             </button>
-            <button type="submit" form="recordPaymentForm" className="btn btn-primary">
-              Save Payment
+            <button
+              type="submit"
+              form="recordPaymentForm"
+              className="btn btn-primary"
+              disabled={paymentSubmitting}
+              style={paymentSubmitting ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+            >
+              {paymentSubmitting ? 'Saving…' : 'Save Payment'}
             </button>
           </>
         }

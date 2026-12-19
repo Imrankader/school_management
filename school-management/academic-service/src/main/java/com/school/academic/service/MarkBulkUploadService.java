@@ -32,11 +32,14 @@ import java.util.regex.Pattern;
  * Bulk marks upload using the school's mark sheet layout — one row per student:
  *
  * <pre>
- * S.No | Mobile | Name | Class | &lt;Subject 1&gt; ... &lt;Subject N&gt; | Total | Average | Grade | A &lt;Subject 1&gt; ... A &lt;Subject N&gt;
+ * S.No | Mobile | Name | Class | Section | &lt;Subject 1&gt; ... &lt;Subject N&gt; | Total | Average | Grade | A &lt;Subject 1&gt; ... A &lt;Subject N&gt;
  * </pre>
  *
  * Subject columns carry the real subject names from the Subjects master. The "A &lt;Subject&gt;"
  * columns are absent flags. The exam is not part of the sheet; it is chosen on the upload screen.
+ * The template can be made for one class + section, with that section's subjects (Section Subjects)
+ * pre-selected. An upload always saves every subject column the sheet has, whatever the section
+ * is set up with, and sheets without a Section column (older templates) still upload.
  */
 @Service
 @RequiredArgsConstructor
@@ -46,7 +49,7 @@ public class MarkBulkUploadService {
     public static final String ABSENT_GRADE = "AB";
     public static final String ABSENT_REMARK = "Absent";
 
-    private static final String[] FIXED_HEADERS = {"S.No", "Mobile", "Name", "Class"};
+    private static final String[] FIXED_HEADERS = {"S.No", "Mobile", "Name", "Class", "Section"};
     private static final String[] SUMMARY_HEADERS = {"Total", "Average", "Grade"};
     private static final String ABSENT_HEADER_PREFIX = "A ";
     private static final int BLANK_TEMPLATE_ROWS = 20;
@@ -57,7 +60,7 @@ public class MarkBulkUploadService {
     private static final Set<String> IGNORED_HEADERS = Set.of(
             "", "s no", "sno", "sl no", "slno", "serial no", "serial number", "no", "#",
             "total", "average", "avg", "grade", "percentage", "%", "rank", "result", "remarks",
-            "section", "sec", "roll no", "roll number", "max marks", "maximum marks");
+            "roll no", "roll number", "max marks", "maximum marks");
     private static final Set<String> ADMISSION_HEADERS = Set.of(
             "adm no", "admno", "admission no", "admission number");
     private static final Set<String> MOBILE_HEADERS = Set.of(
@@ -65,6 +68,7 @@ public class MarkBulkUploadService {
             "contact", "contact no", "contact number", "father mobile number");
     private static final Set<String> NAME_HEADERS = Set.of("name", "student name", "student");
     private static final Set<String> CLASS_HEADERS = Set.of("class", "class name", "std", "standard");
+    private static final Set<String> SECTION_HEADERS = Set.of("section", "sec", "section name", "division", "div");
 
     private static final Set<String> ABSENT_YES = Set.of("a", "ab", "abs", "absent", "y", "yes", "true", "1", "x");
     private static final Set<String> ABSENT_NO = Set.of("", "-", "p", "present", "n", "no", "false", "0");
@@ -75,6 +79,7 @@ public class MarkBulkUploadService {
     private final SubjectRepository subjectRepository;
     private final ExamRepository examRepository;
     private final StudentServiceClient studentServiceClient;
+    private final SectionSubjectService sectionSubjectService;
 
     // =========================================================================
     // 1. TEMPLATE GENERATION
@@ -82,35 +87,44 @@ public class MarkBulkUploadService {
 
     /**
      * Generates the mark sheet template (.xlsx) for the chosen subjects, pre-filled with the
-     * students of {@code className} (or every class when blank / "ALL").
+     * students of {@code className} (or every class when blank / "ALL"), and of {@code section}
+     * only when one is given. With no subjects chosen, the section's own subjects are used.
      */
-    public byte[] generateTemplate(String className, List<Long> subjectIds, String examName) throws IOException {
+    public byte[] generateTemplate(String className, String section, List<Long> subjectIds, String examName,
+                                   Long schoolId) throws IOException {
+        boolean allClasses = className == null || className.isBlank() || "ALL".equalsIgnoreCase(className.trim());
+        String targetKey = allClasses ? null : classKey(className);
+        String sectionFilter = allClasses ? "" : SectionSubjectService.sectionKey(section);
+        if ("ALL".equals(sectionFilter)) sectionFilter = "";
+
+        if ((subjectIds == null || subjectIds.isEmpty()) && !sectionFilter.isEmpty()) {
+            subjectIds = sectionSubjectService.getSubjectIds(schoolId, className, sectionFilter);
+        }
         if (subjectIds == null || subjectIds.isEmpty()) {
             throw new IllegalArgumentException("Select at least one subject for the template.");
         }
         List<Subject> subjects = new ArrayList<>();
         for (Long id : subjectIds) {
-            Subject subject = subjectRepository.findById(id)
+            Subject subject = subjectRepository.findByIdAndSchoolId(id, schoolId)
                     .orElseThrow(() -> new IllegalArgumentException("Subject not found: " + id));
             if (!subjects.contains(subject)) subjects.add(subject);
         }
 
         double maxMarks = 100.0;
         if (examName != null && !examName.isBlank()) {
-            maxMarks = maxMarksOf(findExam(examName));
+            maxMarks = maxMarksOf(findExam(examName, schoolId));
         }
 
-        boolean allClasses = className == null || className.isBlank() || "ALL".equalsIgnoreCase(className.trim());
-        String targetKey = allClasses ? null : classKey(className);
-
         List<StudentInfoDTO> students = new ArrayList<>();
-        for (StudentInfoDTO s : studentServiceClient.getAllStudents()) {
+        for (StudentInfoDTO s : studentServiceClient.getAllStudents(schoolId)) {
             if (Boolean.FALSE.equals(s.getIsActive())) continue;
             if (targetKey != null && !targetKey.equals(classKey(s.getClassName()))) continue;
+            if (!sectionFilter.isEmpty() && !sectionFilter.equals(SectionSubjectService.sectionKey(s.getSection()))) continue;
             students.add(s);
         }
         students.sort(Comparator
                 .comparingInt((StudentInfoDTO s) -> classRank(classKey(s.getClassName())))
+                .thenComparing(s -> SectionSubjectService.sectionKey(s.getSection()))
                 .thenComparing(s -> s.getName() != null ? s.getName() : "", String.CASE_INSENSITIVE_ORDER));
 
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -165,8 +179,10 @@ public class MarkBulkUploadService {
                     mobileCell.setCellValue(s.getContactNumber() != null ? s.getContactNumber() : "");
                     row.createCell(2).setCellValue(s.getName() != null ? s.getName().trim() : "");
                     row.createCell(3).setCellValue(toExcelClassName(s.getClassName()));
+                    row.createCell(4).setCellValue(s.getSection() != null ? s.getSection().trim() : "");
                 } else if (!allClasses) {
                     row.createCell(3).setCellValue(toExcelClassName(className));
+                    if (!sectionFilter.isEmpty()) row.createCell(4).setCellValue(section.trim());
                 }
 
                 String range = firstSubjectCol + excelRow + ":" + lastSubjectCol + excelRow;
@@ -226,8 +242,9 @@ public class MarkBulkUploadService {
      * Processes a mark sheet upload for one exam. Valid entries are saved (created or updated);
      * every problem is reported per row / subject.
      */
-    @Transactional
-    public BulkUploadResult processBulkUpload(MultipartFile file, String examName) throws IOException {
+    @Transactional(transactionManager = "academicTransactionManager")
+    public BulkUploadResult processBulkUpload(MultipartFile file, String examName, Long schoolId) throws IOException {
+        AcademicService.requireSchoolId(schoolId);
         if (file.isEmpty()) {
             throw new IllegalArgumentException("The uploaded file is empty.");
         }
@@ -238,11 +255,11 @@ public class MarkBulkUploadService {
         if (examName == null || examName.isBlank()) {
             throw new IllegalArgumentException("Please select the exam these marks belong to.");
         }
-        Exam exam = findExam(examName);
+        Exam exam = findExam(examName, schoolId);
         double maxMarks = maxMarksOf(exam);
 
         // Students indexed for matching
-        List<StudentInfoDTO> allStudents = studentServiceClient.getAllStudents();
+        List<StudentInfoDTO> allStudents = studentServiceClient.getAllStudents(schoolId);
         Map<String, StudentInfoDTO> studentByAdmission = new HashMap<>();
         for (StudentInfoDTO s : allStudents) {
             if (s.getAdmissionNumber() != null && !s.getAdmissionNumber().isBlank()) {
@@ -252,7 +269,7 @@ public class MarkBulkUploadService {
 
         // Master subjects by name and by code
         Map<String, Subject> subjectLookup = new HashMap<>();
-        List<Subject> allSubjects = subjectRepository.findAll();
+        List<Subject> allSubjects = subjectRepository.findBySchoolId(schoolId);
         for (Subject sub : allSubjects) {
             if (sub.getCode() != null && !sub.getCode().isBlank()) {
                 subjectLookup.put(normalizeText(sub.getCode()), sub);
@@ -284,6 +301,7 @@ public class MarkBulkUploadService {
             int colMobile = -1;
             int colName = -1;
             int colClass = -1;
+            int colSection = -1;
             Map<Long, SubjectColumns> subjectColumns = new LinkedHashMap<>();
 
             for (int c = 0; c < headerRow.getLastCellNum(); c++) {
@@ -295,6 +313,7 @@ public class MarkBulkUploadService {
                 if (MOBILE_HEADERS.contains(header)) { if (colMobile < 0) colMobile = c; continue; }
                 if (NAME_HEADERS.contains(header)) { if (colName < 0) colName = c; continue; }
                 if (CLASS_HEADERS.contains(header)) { if (colClass < 0) colClass = c; continue; }
+                if (SECTION_HEADERS.contains(header)) { if (colSection < 0) colSection = c; continue; }
 
                 boolean absentColumn = false;
                 Subject subject = subjectLookup.get(normalizeText(rawHeader));
@@ -354,6 +373,7 @@ public class MarkBulkUploadService {
                 String rawClass = cellText(row, colClass);
                 String rawMobile = colMobile >= 0 ? cellText(row, colMobile) : "";
                 String rawAdmission = colAdmission >= 0 ? cellText(row, colAdmission) : "";
+                String rawSection = colSection >= 0 ? cellText(row, colSection) : "";
 
                 boolean hasEntries = false;
                 for (SubjectColumns cols : subjectColumns.values()) {
@@ -367,7 +387,7 @@ public class MarkBulkUploadService {
 
                 totalRows++;
 
-                StudentMatch match = matchStudent(rawAdmission, rawName, rawClass, rawMobile, allStudents, studentByAdmission);
+                StudentMatch match = matchStudent(rawAdmission, rawName, rawClass, rawSection, rawMobile, allStudents, studentByAdmission);
                 if (match.student == null) {
                     errors.add(BulkUploadError.builder()
                             .rowNumber(rowNumber)
@@ -447,7 +467,7 @@ public class MarkBulkUploadService {
                     }
                     if (!absent && marks == null) continue; // nothing entered for this subject
 
-                    if (saveMark(student, cols.subject, exam, absent ? 0.0 : marks, maxMarks, absent)) {
+                    if (saveMark(student, cols.subject, exam, absent ? 0.0 : marks, maxMarks, absent, schoolId)) {
                         created++;
                     } else {
                         updated++;
@@ -481,11 +501,11 @@ public class MarkBulkUploadService {
 
     /** Creates or updates one mark. Returns true when a new record was created. */
     private boolean saveMark(StudentInfoDTO student, Subject subject, Exam exam,
-                             double marks, double maxMarks, boolean absent) {
+                             double marks, double maxMarks, boolean absent, Long schoolId) {
         String grade = absent ? ABSENT_GRADE : Mark.calculateGrade(marks, maxMarks);
         Optional<Mark> existingOpt = markRepository
-                .findFirstByStudentIdAndSubjectNameIgnoreCaseAndExamNameIgnoreCase(
-                        student.getId(), subject.getName(), exam.getName());
+                .findFirstByStudentIdAndSubjectNameIgnoreCaseAndExamNameIgnoreCaseAndSchoolId(
+                        student.getId(), subject.getName(), exam.getName(), schoolId);
 
         if (existingOpt.isPresent()) {
             Mark existing = existingOpt.get();
@@ -524,6 +544,7 @@ public class MarkBulkUploadService {
                 .remarks(absent ? ABSENT_REMARK : null)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
+                .schoolId(schoolId)
                 .build());
         return true;
     }
@@ -532,7 +553,7 @@ public class MarkBulkUploadService {
     // 3. STUDENT MATCHING (Name + Class, Mobile to tell namesakes apart)
     // =========================================================================
 
-    private StudentMatch matchStudent(String rawAdmission, String rawName, String rawClass, String rawMobile,
+    private StudentMatch matchStudent(String rawAdmission, String rawName, String rawClass, String rawSection, String rawMobile,
                                       List<StudentInfoDTO> allStudents,
                                       Map<String, StudentInfoDTO> studentByAdmission) {
         // Optional "Adm No" column wins when present and known
@@ -579,6 +600,16 @@ public class MarkBulkUploadService {
             return StudentMatch.of(candidates.get(0));
         }
 
+        // Namesakes in the same class: the Section column tells them apart when they are in different sections
+        String sectionKey = SectionSubjectService.sectionKey(rawSection);
+        if (!sectionKey.isEmpty()) {
+            List<StudentInfoDTO> inSection = candidates.stream()
+                    .filter(s -> sectionKey.equals(SectionSubjectService.sectionKey(s.getSection())))
+                    .toList();
+            if (inSection.size() == 1) return StudentMatch.of(inSection.get(0));
+            if (!inSection.isEmpty()) candidates = inSection;
+        }
+
         String mobileKey = mobileKey(rawMobile);
         List<StudentInfoDTO> byMobile = new ArrayList<>();
         if (!mobileKey.isEmpty()) {
@@ -593,7 +624,8 @@ public class MarkBulkUploadService {
             return StudentMatch.of(byMobile.get(0));
         }
         return StudentMatch.failure("Ambiguous Student", candidates.size() + " students named '" + rawName
-                + "' are in class " + rawClass + ". Fill the Mobile column with the number on record to tell them apart.");
+                + "' are in class " + rawClass + (sectionKey.isEmpty() ? "" : " - " + rawSection)
+                + ". Fill the Mobile column with the number on record to tell them apart.");
     }
 
     private static class StudentMatch {
@@ -625,9 +657,9 @@ public class MarkBulkUploadService {
     // 4. HELPERS
     // =========================================================================
 
-    private Exam findExam(String examName) {
+    private Exam findExam(String examName, Long schoolId) {
         String wanted = normalizeText(examName);
-        for (Exam ex : examRepository.findAll()) {
+        for (Exam ex : examRepository.findBySchoolId(schoolId)) {
             if (ex.getName() != null && normalizeText(ex.getName()).equals(wanted)) {
                 return ex;
             }

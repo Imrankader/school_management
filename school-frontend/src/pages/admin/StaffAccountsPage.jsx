@@ -4,7 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { CLASS_CONFIG, toDisplayClassName } from '../../utils/academicClassOrder';
-import { ShieldCheck, Search, Mail, KeyRound, GraduationCap, UserPlus, Trash2, AlertCircle, History } from 'lucide-react';
+import { ShieldCheck, Search, Mail, KeyRound, GraduationCap, UserPlus, Trash2, AlertCircle, History, Pencil, Cake } from 'lucide-react';
 
 const EMPTY_ADD_FORM = { name: '', email: '', password: '', role: 'TEACHER', assignedClass: '', assignedSection: '', dateOfBirth: '' };
 
@@ -17,9 +17,17 @@ export const StaffAccountsPage = () => {
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resetting, setResetting] = useState(false);
 
+  const [classModalUser, setClassModalUser] = useState(null);
+  const [classForm, setClassForm] = useState({ assignedClass: '', assignedSection: '' });
+  const [savingClass, setSavingClass] = useState(false);
+
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addForm, setAddForm] = useState(EMPTY_ADD_FORM);
   const [addingStaff, setAddingStaff] = useState(false);
+
+  const [dobModalUser, setDobModalUser] = useState(null);
+  const [dobValue, setDobValue] = useState('');
+  const [savingDob, setSavingDob] = useState(false);
 
   const [deleteModalUser, setDeleteModalUser] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -81,8 +89,28 @@ export const StaffAccountsPage = () => {
         return `deleted a ${targetLabel} account (${entry.targetEmail})`;
       case 'RESET_PASSWORD':
         return `reset the password for ${entry.targetEmail}`;
+      case 'UPDATE_CLASS':
+        return `updated the assigned class for ${entry.targetEmail}`;
+      case 'UPDATE_DOB':
+        return `updated the date of birth for ${entry.targetEmail}`;
       default:
         return `${entry.action} — ${entry.targetEmail || ''}`;
+    }
+  };
+
+  const handleSaveDob = async () => {
+    if (!dobModalUser) return;
+    setSavingDob(true);
+    try {
+      await authService.updateStaffDateOfBirth(dobModalUser.id, dobValue);
+      addToast(dobValue ? `Birthday saved for ${dobModalUser.name}.` : `Birthday cleared for ${dobModalUser.name}.`, 'success');
+      setDobModalUser(null);
+      loadStaff();
+      loadAuditLog();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to save the birthday', 'error');
+    } finally {
+      setSavingDob(false);
     }
   };
 
@@ -102,6 +130,30 @@ export const StaffAccountsPage = () => {
       addToast(err.response?.data?.message || 'Failed to update password', 'error');
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleOpenClassEdit = (s) => {
+    setClassModalUser(s);
+    setClassForm({ assignedClass: s.assignedClass || '', assignedSection: s.assignedSection || '' });
+  };
+
+  const handleSaveClass = async () => {
+    if (!classModalUser) return;
+    setSavingClass(true);
+    try {
+      await authService.updateStaffClass(classModalUser.id, {
+        assignedClass: classForm.assignedClass || null,
+        assignedSection: classForm.assignedSection.trim() || null,
+      });
+      addToast(`Assigned class updated for ${classModalUser.name}. They must log out and log in again for it to take effect.`, 'success');
+      setClassModalUser(null);
+      loadStaff();
+      loadAuditLog();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update assigned class', 'error');
+    } finally {
+      setSavingClass(false);
     }
   };
 
@@ -193,13 +245,14 @@ export const StaffAccountsPage = () => {
               <th>Email</th>
               <th>Role</th>
               <th>Assigned Class</th>
+              <th>Birthday</th>
               <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {filteredStaff.length === 0 ? (
               <tr>
-                <td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
+                <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2.5rem' }}>
                   {loading ? 'Loading staff accounts...' : 'No staff accounts found.'}
                 </td>
               </tr>
@@ -227,8 +280,29 @@ export const StaffAccountsPage = () => {
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>—</span>
                     )}
                   </td>
+                  <td style={{ fontSize: '0.875rem' }}>
+                    {s.dateOfBirth
+                      ? new Date(`${s.dateOfBirth}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>Not set</span>}
+                  </td>
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                      {s.role === 'TEACHER' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleOpenClassEdit(s)}
+                        >
+                          <Pencil size={13} /> Edit Class
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => { setDobModalUser(s); setDobValue(s.dateOfBirth || ''); }}
+                      >
+                        <Cake size={13} /> Birthday
+                      </button>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -276,6 +350,35 @@ export const StaffAccountsPage = () => {
       )}
 
       <Modal
+        isOpen={!!dobModalUser}
+        onClose={() => setDobModalUser(null)}
+        title={`Birthday — ${dobModalUser?.name || ''}`}
+        icon={Cake}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setDobModalUser(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" onClick={handleSaveDob} disabled={savingDob}>
+              {savingDob ? 'Saving...' : 'Save'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Date of Birth</label>
+          <input
+            type="date"
+            className="form-input"
+            value={dobValue}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => setDobValue(e.target.value)}
+          />
+          <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.6rem', marginBottom: 0 }}>
+            Teachers see this person's birthday (day and month only) in the Birthdays tab. Leave it empty to remove it.
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
         isOpen={!!resetModalUser}
         onClose={() => setResetModalUser(null)}
         title={`Reset Password — ${resetModalUser?.name || ''}`}
@@ -300,6 +403,48 @@ export const StaffAccountsPage = () => {
             autoFocus
           />
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!classModalUser}
+        onClose={() => setClassModalUser(null)}
+        title={`Edit Assigned Class — ${classModalUser?.name || ''}`}
+        icon={Pencil}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setClassModalUser(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" onClick={handleSaveClass} disabled={savingClass}>
+              {savingClass ? 'Saving...' : 'Save'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-group">
+          <label className="form-label">Assigned Class</label>
+          <select
+            className="form-select"
+            value={classForm.assignedClass}
+            onChange={(e) => setClassForm({ ...classForm, assignedClass: e.target.value })}
+          >
+            <option value="">-- Not assigned --</option>
+            {CLASS_CONFIG.map((c) => (
+              <option key={c.internalValue} value={c.internalValue}>{c.displayLabel}</option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Assigned Section</label>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="e.g. A, or Lily"
+            value={classForm.assignedSection}
+            onChange={(e) => setClassForm({ ...classForm, assignedSection: e.target.value })}
+          />
+        </div>
+        <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.75rem', marginBottom: 0 }}>
+          The teacher must log out and log back in for this change to take effect.
+        </p>
       </Modal>
 
       <Modal

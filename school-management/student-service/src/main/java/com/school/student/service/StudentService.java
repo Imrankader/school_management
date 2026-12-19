@@ -1,5 +1,6 @@
 package com.school.student.service;
 
+import java.time.LocalDate;
 import com.school.common.exception.BadRequestException;
 import com.school.common.exception.ResourceNotFoundException;
 import com.school.student.dto.StudentDTO;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Business logic for Student management.
@@ -30,8 +32,17 @@ public class StudentService {
     private final AcademicServiceClient academicServiceClient;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public Page<StudentDTO> searchStudents(String search, String className, String status, Pageable pageable) {
+    public Page<StudentDTO> searchStudents(String search, String className, String status, Pageable pageable, Long schoolId) {
+        return searchStudents(search, className, status, null, pageable, schoolId);
+    }
+
+    /**
+     * Same as above, optionally narrowed to one section (case-insensitive, ignoring surrounding spaces). The status and
+     * section filters are applied here, before paging, so every page and the total reflect the filter.
+     */
+    public Page<StudentDTO> searchStudents(String search, String className, String status, String section, Pageable pageable, Long schoolId) {
         Specification<Student> spec = Specification.where(null);
+        spec = spec.and((root, query, cb) -> cb.equal(root.get("schoolId"), schoolId));
         if (search != null && !search.isBlank()) {
             String likeSearch = "%" + search.toLowerCase().trim() + "%";
             spec = spec.and((root, query, cb) -> cb.or(
@@ -51,6 +62,10 @@ public class StudentService {
             spec = spec.and((root, query, cb) -> cb.isTrue(root.get("isActive")));
         } else if ("inactive".equalsIgnoreCase(status)) {
             spec = spec.and((root, query, cb) -> cb.isFalse(root.get("isActive")));
+        }
+        if (section != null && !section.isBlank() && !"all".equalsIgnoreCase(section.trim())) {
+            String wantedSection = section.trim().toLowerCase();
+            spec = spec.and((root, query, cb) -> cb.equal(cb.lower(cb.trim(root.<String>get("section"))), wantedSection));
         }
 
         List<Student> allMatched = new ArrayList<>(studentRepository.findAll(spec));
@@ -73,8 +88,8 @@ public class StudentService {
         return new org.springframework.data.domain.PageImpl<>(pageList, pageable, total);
     }
 
-    public List<java.util.Map<String, Object>> getClassStudentSummaries() {
-        List<Student> allStudents = studentRepository.findAll();
+    public List<java.util.Map<String, Object>> getClassStudentSummaries(Long schoolId) {
+        List<Student> allStudents = studentRepository.findBySchoolId(schoolId);
         java.util.Map<String, Long> countByClass = new java.util.LinkedHashMap<>();
         
         for (Student s : allStudents) {
@@ -103,9 +118,9 @@ public class StudentService {
                 .collect(java.util.stream.Collectors.toList());
     }
 
-    public long countTotalStudents() { return studentRepository.count(); }
-    public long countActiveStudents() { return studentRepository.countByIsActiveTrue(); }
-    public long countInactiveStudents() { return studentRepository.countByIsActiveFalse(); }
+    public long countTotalStudents(Long schoolId) { return studentRepository.countBySchoolId(schoolId); }
+    public long countActiveStudents(Long schoolId) { return studentRepository.countBySchoolIdAndIsActiveTrue(schoolId); }
+    public long countInactiveStudents(Long schoolId) { return studentRepository.countBySchoolIdAndIsActiveFalse(schoolId); }
 
     public List<StudentDTO> getAllStudents() {
         return studentRepository.findAll().stream()
@@ -113,45 +128,146 @@ public class StudentService {
                 .toList();
     }
 
-    public List<StudentDTO> getActiveStudentsByClass(String className) {
-        return studentRepository.findByClassNameAndIsActiveTrue(className).stream()
+    /** How many days ahead the parent portal's class birthday list looks (0 = today). */
+    public static final int CLASS_BIRTHDAY_WINDOW_DAYS = 7;
+
+    /**
+     * Upcoming birthdays (today .. +7 days) of the active students in this student's own class and
+     * section, for the parent portal. Only name and day/month are returned -- never the birth year
+     * or any other detail of a classmate. {@code self} marks the parent's own child.
+     */
+    public List<java.util.Map<String, Object>> getClassBirthdays(Long studentId, Long schoolId, LocalDate today) {
+        StudentDTO me = getStudentById(studentId, schoolId);
+        if (me.getClassName() == null || me.getClassName().isBlank()) return List.of();
+        String mySection = me.getSection() == null ? "" : me.getSection().trim();
+        List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Student s : studentRepository.findByClassNameAndIsActiveTrueAndSchoolId(me.getClassName(), schoolId)) {
+            String section = s.getSection() == null ? "" : s.getSection().trim();
+            if (!section.equalsIgnoreCase(mySection) || s.getDateOfBirth() == null) continue;
+            Integer days = daysUntilBirthday(s.getDateOfBirth(), today);
+            if (days == null || days > CLASS_BIRTHDAY_WINDOW_DAYS) continue;
+            java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("id", s.getId());
+            row.put("name", s.getName());
+            row.put("day", s.getDateOfBirth().getDayOfMonth());
+            row.put("month", s.getDateOfBirth().getMonthValue());
+            row.put("daysUntil", days);
+            row.put("self", s.getId().equals(studentId));
+            out.add(row);
+        }
+        out.sort(java.util.Comparator.<java.util.Map<String, Object>, Integer>comparing(r -> (Integer) r.get("daysUntil"))
+                .thenComparing(r -> String.valueOf(r.get("name")), String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    /**
+     * Upcoming birthdays (today .. +7 days) of all active students in the school, for the teacher portal.
+     * Name, class, section and day/month only -- never the birth year or any other detail.
+     */
+    public List<java.util.Map<String, Object>> getSchoolBirthdays(Long schoolId, LocalDate today) {
+        List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Student s : studentRepository.findByIsActiveTrueAndSchoolId(schoolId)) {
+            if (s.getDateOfBirth() == null) continue;
+            Integer days = daysUntilBirthday(s.getDateOfBirth(), today);
+            if (days == null || days > CLASS_BIRTHDAY_WINDOW_DAYS) continue;
+            java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("id", s.getId());
+            row.put("name", s.getName());
+            row.put("className", s.getClassName());
+            row.put("section", s.getSection());
+            row.put("day", s.getDateOfBirth().getDayOfMonth());
+            row.put("month", s.getDateOfBirth().getMonthValue());
+            row.put("daysUntil", days);
+            out.add(row);
+        }
+        out.sort(java.util.Comparator.<java.util.Map<String, Object>, Integer>comparing(r -> (Integer) r.get("daysUntil"))
+                .thenComparing(r -> String.valueOf(r.get("name")), String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    /** Days from today until the next birthday (0 = today); a 29 Feb birthday falls on 28 Feb in other years. */
+    static Integer daysUntilBirthday(LocalDate dob, LocalDate today) {
+        if (dob == null) return null;
+        LocalDate next = nextBirthday(dob, today.getYear());
+        if (next.isBefore(today)) next = nextBirthday(dob, today.getYear() + 1);
+        return (int) java.time.temporal.ChronoUnit.DAYS.between(today, next);
+    }
+
+    private static LocalDate nextBirthday(LocalDate dob, int year) {
+        java.time.YearMonth ym = java.time.YearMonth.of(year, dob.getMonthValue());
+        return ym.atDay(Math.min(dob.getDayOfMonth(), ym.lengthOfMonth()));
+    }
+
+    public List<StudentDTO> getActiveStudentsByClass(String className, Long schoolId) {
+        return studentRepository.findByClassNameAndIsActiveTrueAndSchoolId(className, schoolId).stream()
                 .map(this::toDTO)
                 .sorted(java.util.Comparator.comparing(StudentDTO::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
 
-    public List<String> getDistinctClasses() {
-        return studentRepository.findDistinctClassNames().stream()
+    /**
+     * Super Admin's "pick a student" search for Board Results: spans every school (no schoolId
+     * filter), always active students only, sorted by name, capped at {@code limit}. Each match
+     * carries its own schoolId so the caller — who hasn't picked a school first — learns which
+     * school a same-named student belongs to.
+     */
+    public List<StudentDTO> searchStudentsAcrossSchools(String search, String className, int limit) {
+        Specification<Student> spec = Specification.where((root, query, cb) -> cb.isTrue(root.get("isActive")));
+        if (search != null && !search.isBlank()) {
+            String likeSearch = "%" + search.toLowerCase().trim() + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("name")), likeSearch),
+                    cb.like(cb.lower(root.get("admissionNumber")), likeSearch)
+            ));
+        }
+        if (className != null && !className.isBlank() && !"all".equalsIgnoreCase(className.trim()) && !"all classes".equalsIgnoreCase(className.trim())) {
+            spec = spec.and((root, query, cb) -> cb.equal(cb.lower(root.get("className")), className.toLowerCase().trim()));
+        }
+        return studentRepository.findAll(spec).stream()
+                .sorted(java.util.Comparator.comparing(Student::getName, String.CASE_INSENSITIVE_ORDER))
+                .limit(Math.max(limit, 0))
+                .map(this::toDTO)
+                .toList();
+    }
+
+    public List<String> getDistinctClasses(Long schoolId) {
+        return studentRepository.findDistinctClassNamesBySchoolId(schoolId).stream()
                 .sorted(com.school.student.util.AcademicClassOrder.CLASS_COMPARATOR)
                 .toList();
     }
 
-    public java.util.Map<String, List<StudentDTO>> getActiveStudentsGroupedByClass() {
-        return studentRepository.findByIsActiveTrue().stream()
+    /** Sections this school's own students actually use in a class — never a fixed A/B/C/D list. */
+    public List<String> getDistinctSectionsForClass(String className, Long schoolId) {
+        if (className == null || className.isBlank()) return List.of();
+        return studentRepository.findDistinctSectionsByClassNameAndSchoolId(className.trim(), schoolId);
+    }
+
+    public java.util.Map<String, List<StudentDTO>> getActiveStudentsGroupedByClass(Long schoolId) {
+        return studentRepository.findByIsActiveTrueAndSchoolId(schoolId).stream()
                 .filter(s -> s.getClassName() != null && !s.getClassName().isBlank())
                 .map(this::toDTO)
                 .collect(java.util.stream.Collectors.groupingBy(StudentDTO::getClassName));
     }
 
-    public List<StudentDTO> getStudentsByParent(Long parentId) {
-        return studentRepository.findByParentId(parentId).stream()
+    public List<StudentDTO> getStudentsByParent(Long parentId, Long schoolId) {
+        return studentRepository.findByParentIdAndSchoolId(parentId, schoolId).stream()
                 .map(this::toDTO)
                 .toList();
     }
 
-    public StudentDTO getStudentById(Long id) {
-        Student student = studentRepository.findById(id)
+    public StudentDTO getStudentById(Long id, Long schoolId) {
+        Student student = studentRepository.findByIdAndSchoolId(id, schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));
         return toDTO(student);
     }
 
-    public StudentDTO createStudent(StudentDTO dto) {
+    public StudentDTO createStudent(StudentDTO dto, Long schoolId) {
+        requireSchoolId(schoolId);
         if (dto.getClassName() == null || dto.getClassName().isBlank()) {
             throw new BadRequestException("Class name is required");
         }
-        if (!AcademicClassOrder.isValidClass(dto.getClassName())) {
-            throw new BadRequestException("Invalid class name: " + dto.getClassName());
-        }
+        // Any non-blank class name is allowed: schools (e.g. tuition centres) define their own,
+        // like "State Board Boys". Standard names are still normalised ("X" -> "Class 10").
         dto.setClassName(AcademicClassOrder.toApplicationClassName(dto.getClassName()));
 
         if ((dto.getFatherName() == null || dto.getFatherName().isBlank()) &&
@@ -160,26 +276,27 @@ public class StudentService {
             throw new BadRequestException("Please provide at least one Father Name, Mother Name, or Guardian Name.");
         }
 
-        if (studentRepository.existsByAdmissionNumber(dto.getAdmissionNumber())) {
+        if (studentRepository.existsByAdmissionNumberAndSchoolId(dto.getAdmissionNumber(), schoolId)) {
             throw new BadRequestException("Admission number already exists: " + dto.getAdmissionNumber());
         }
-        if (studentRepository.isDuplicateStudent(dto.getName(), dto.getFatherName(), dto.getMotherName(), dto.getGuardianName(), dto.getAddress(), dto.getDateOfBirth())) {
+        if (studentRepository.isDuplicateStudent(dto.getName(), dto.getFatherName(), dto.getMotherName(), dto.getGuardianName(), dto.getAddress(), dto.getDateOfBirth(), schoolId)) {
             throw new BadRequestException("A student with the same Name, Father Name, Address and DOB already exists.");
         }
         Student student = toEntity(dto);
+        student.setSchoolId(schoolId);
         Student saved = studentRepository.save(student);
         log.info("Created student: {} ({})", saved.getName(), saved.getAdmissionNumber());
         return toDTO(saved);
     }
 
-    public StudentDTO updateStudent(Long id, StudentDTO dto) {
+    public StudentDTO updateStudent(Long id, StudentDTO dto, Long schoolId) {
         if ((dto.getFatherName() == null || dto.getFatherName().isBlank()) &&
             (dto.getMotherName() == null || dto.getMotherName().isBlank()) &&
             (dto.getGuardianName() == null || dto.getGuardianName().isBlank())) {
             throw new BadRequestException("Please provide at least one Father Name, Mother Name, or Guardian Name.");
         }
 
-        Student existing = studentRepository.findById(id)
+        Student existing = studentRepository.findByIdAndSchoolId(id, schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));
 
         // Validate Class Promotion Rule: allow current class and higher classes, reject lower classes
@@ -190,14 +307,16 @@ public class StudentService {
             int currentRank = AcademicClassOrder.getClassRank(currentClass);
             int requestedRank = AcademicClassOrder.getClassRank(requestedClass);
 
-            if (requestedRank < currentRank) {
+            // The no-demotion rule only means something between standard classes; a school's own
+            // custom class names (rank 999) have no defined order, so they can be moved freely.
+            if (requestedRank < 999 && currentRank < 999 && requestedRank < currentRank) {
                 throw new BadRequestException("Student cannot be demoted to a lower class.");
             }
 
             existing.setClassName(AcademicClassOrder.toApplicationClassName(requestedClass));
         }
 
-        if (studentRepository.isDuplicateStudentExcludingId(id, dto.getName(), dto.getFatherName(), dto.getMotherName(), dto.getGuardianName(), dto.getAddress(), dto.getDateOfBirth())) {
+        if (studentRepository.isDuplicateStudentExcludingId(id, dto.getName(), dto.getFatherName(), dto.getMotherName(), dto.getGuardianName(), dto.getAddress(), dto.getDateOfBirth(), schoolId)) {
             throw new BadRequestException("A student with the same Name, Father Name, Address and DOB already exists.");
         }
 
@@ -242,19 +361,19 @@ public class StudentService {
      * from updateStudent (which overwrites every field) so resetting a forgotten password can
      * never accidentally blank out the rest of the student's record.
      */
-    public void resetParentPassword(Long id, String newPassword) {
+    public void resetParentPassword(Long id, String newPassword, Long schoolId) {
         if (newPassword == null || newPassword.trim().length() < 4) {
             throw new BadRequestException("Password must be at least 4 characters.");
         }
-        Student existing = studentRepository.findById(id)
+        Student existing = studentRepository.findByIdAndSchoolId(id, schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));
         existing.setPasswordHash(passwordEncoder.encode(newPassword.trim()));
         studentRepository.save(existing);
         log.info("Admin reset parent login password for student id: {}", id);
     }
 
-    public void deleteStudent(Long id) {
-        if (!studentRepository.existsById(id)) {
+    public void deleteStudent(Long id, Long schoolId) {
+        if (!studentRepository.existsByIdAndSchoolId(id, schoolId)) {
             throw new ResourceNotFoundException("Student", "id", id);
         }
         studentRepository.deleteById(id);
@@ -268,15 +387,15 @@ public class StudentService {
      * are untouched (same as a single delete already leaves them), since they're separate
      * databases with no cross-service cascade in this architecture.
      */
-    public long clearAllStudents() {
-        long count = studentRepository.count();
-        studentRepository.deleteAllInBatch();
-        log.warn("Cleared all student records: {} deleted", count);
+    @Transactional(transactionManager = "studentTransactionManager")
+    public long clearAllStudents(Long schoolId) {
+        long count = studentRepository.deleteBySchoolId(schoolId);
+        log.warn("Cleared all student records for schoolId {}: {} deleted", schoolId, count);
         return count;
     }
 
-    public StudentDTO updateStudentStatus(Long id, boolean isActive) {
-        Student existing = studentRepository.findById(id)
+    public StudentDTO updateStudentStatus(Long id, boolean isActive, Long schoolId) {
+        Student existing = studentRepository.findByIdAndSchoolId(id, schoolId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));
         existing.setIsActive(isActive);
         Student updated = studentRepository.save(existing);
@@ -294,8 +413,14 @@ public class StudentService {
 
         String cleanPhone = phoneNumber.trim();
         String digitsOnly = cleanPhone.replaceAll("[^0-9]", "");
-        String stripped = digitsOnly.length() >= 10 ? digitsOnly.substring(digitsOnly.length() - 10) : digitsOnly;
-        String zeroPrefixed = "0" + stripped;
+        // Only a genuine phone number gets the "last 10 digits" / leading-zero matching. A login ID
+        // that isn't a phone number (an email, a name) must match exactly: stripping it to digits
+        // gives "" or "0", which equals every student's blank mobile field and let any email plus
+        // one student's parent password sign in to that student's portal.
+        boolean phoneLike = digitsOnly.length() >= 6 && cleanPhone.matches("^[+()\\d\\s.-]+$");
+        String stripped = !phoneLike ? cleanPhone
+                : (digitsOnly.length() >= 10 ? digitsOnly.substring(digitsOnly.length() - 10) : digitsOnly);
+        String zeroPrefixed = phoneLike ? "0" + stripped : cleanPhone;
 
         List<Student> students = studentRepository.findByAnyPhoneNumber(cleanPhone, stripped, zeroPrefixed);
         if (students.isEmpty()) {
@@ -314,6 +439,7 @@ public class StudentService {
                             .section(s.getSection())
                             .phoneNumber(s.getPhoneNumber())
                             .isActive(s.getIsActive())
+                            .schoolId(s.getSchoolId())
                             .build();
                 }
             }
@@ -336,6 +462,7 @@ public class StudentService {
         }
         return StudentDTO.builder()
                 .id(student.getId())
+                .schoolId(student.getSchoolId())
                 .admissionNumber(student.getAdmissionNumber())
                 .name(student.getName())
                 .dateOfBirth(student.getDateOfBirth())
@@ -392,5 +519,16 @@ public class StudentService {
                 .photo(dto.getPhoto())
                 .passwordHash(dto.getPassword() != null && !dto.getPassword().isBlank() ? passwordEncoder.encode(dto.getPassword()) : null)
                 .build();
+    }
+
+    /**
+     * Guards every path that stamps schoolId onto a new row: a null here (unresolvable caller —
+     * e.g. a stale pre-isolation token) must be rejected outright, never silently written and
+     * later swept into Default School by the next boot's backfill.
+     */
+    public static void requireSchoolId(Long schoolId) {
+        if (schoolId == null) {
+            throw new BadRequestException("Could not resolve your school; please log in again.");
+        }
     }
 }
