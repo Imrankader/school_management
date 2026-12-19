@@ -6,9 +6,9 @@ import { applyTheme, clearTheme, isValidHex, setCachedTheme } from '../utils/the
 const AuthContext = createContext(null);
 
 // Reads the signed-in user's school theme and paints it. Super Admin belongs to no school, so
-// always gets the default. A failed request keeps whatever theme is already showing.
+// always gets the default. The owner (BUSINESS_OWNER) belongs to no school either. A failed request keeps whatever theme is already showing.
 const syncSchoolTheme = async (role) => {
-  if (role === 'SUPER_ADMIN') {
+  if (role === 'SUPER_ADMIN' || role === 'BUSINESS_OWNER') {
     setCachedTheme(null);
     clearTheme();
     return;

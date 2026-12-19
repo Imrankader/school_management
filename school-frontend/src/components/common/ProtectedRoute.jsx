@@ -27,6 +27,8 @@ export const ProtectedRoute = ({ children, allowedRoles }) => {
     if (currentRole === 'TEACHER') return <Navigate to="/teacher" replace />;
     if (currentRole === 'PARENT') return <Navigate to="/parent" replace />;
     if (currentRole === 'SCHOOL_MANAGEMENT') return <Navigate to="/management" replace />;
+    if (currentRole === 'SUPER_ADMIN') return <Navigate to="/super-admin" replace />;
+    if (currentRole === 'BUSINESS_OWNER') return <Navigate to="/business" replace />;
     return <Navigate to="/login" replace />;
   }
 

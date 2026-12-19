@@ -63,6 +63,7 @@ export const Login = () => {
       else if (user.role === 'TEACHER') navigate('/teacher');
       else if (user.role === 'PARENT') navigate('/parent');
       else if (user.role === 'SCHOOL_MANAGEMENT') navigate('/management');
+      else if (user.role === 'BUSINESS_OWNER') navigate('/business');
       else navigate('/');
     } catch (err) {
       addToast(err.response?.data?.message || err.message || 'Login failed. Check your details and try again.', 'error');

@@ -213,6 +213,14 @@ export const Sidebar = ({ isOpen, onClose }) => {
               <UserCog size={18} />
               <span>Management Accounts</span>
             </NavLink>
+            <NavLink
+              to="/super-admin/owner-accounts"
+              onClick={handleLinkClick}
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+            >
+              <Briefcase size={18} />
+              <span>Owner Accounts</span>
+            </NavLink>
           </>
         )}
 

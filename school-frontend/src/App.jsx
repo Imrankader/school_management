@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
+import { BusinessLayout } from './components/layout/BusinessLayout';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { useSchoolModules } from './context/SchoolModulesContext';
 
@@ -56,6 +57,12 @@ const SubscriptionViewPage = lazyPage(() => import('./pages/admin/SubscriptionVi
 const TeacherDashboard = lazyPage(() => import('./pages/teacher/TeacherDashboard'), 'TeacherDashboard');
 const TeacherLeavePage = lazyPage(() => import('./pages/teacher/TeacherLeavePage'), 'TeacherLeavePage');
 const ParentDashboard = lazyPage(() => import('./pages/parent/ParentDashboard'), 'ParentDashboard');
+const OwnerAccountsPage = lazyPage(() => import('./pages/superadmin/OwnerAccountsPage'), 'OwnerAccountsPage');
+const BusinessOverviewPage = lazyPage(() => import('./pages/business/OverviewPage'), 'OverviewPage');
+const BusinessSchoolsPage = lazyPage(() => import('./pages/business/SchoolsPage'), 'SchoolsPage');
+const BusinessPaymentsPage = lazyPage(() => import('./pages/business/PaymentsPage'), 'PaymentsPage');
+const BusinessCostsPage = lazyPage(() => import('./pages/business/CostsPage'), 'CostsPage');
+const BusinessFuturePage = lazyPage(() => import('./pages/business/FuturePage'), 'FuturePage');
 const SuperAdminDashboard = lazyPage(() => import('./pages/superadmin/SuperAdminDashboard'), 'SuperAdminDashboard');
 const AddSchoolPage = lazyPage(() => import('./pages/superadmin/AddSchoolPage'), 'AddSchoolPage');
 const SubscriptionPage = lazyPage(() => import('./pages/superadmin/SubscriptionPage'), 'SubscriptionPage');
@@ -96,6 +103,7 @@ const HomeRedirect = () => {
   if (role === 'TEACHER' || role === 'ROLE_TEACHER') return <Navigate to="/teacher" replace />;
   if (role === 'PARENT' || role === 'ROLE_PARENT') return <Navigate to="/parent" replace />;
   if (role === 'SCHOOL_MANAGEMENT' || role === 'ROLE_SCHOOL_MANAGEMENT') return <Navigate to="/management" replace />;
+  if (role === 'BUSINESS_OWNER' || role === 'ROLE_BUSINESS_OWNER') return <Navigate to="/business" replace />;
   return <Navigate to="/login" replace />;
 };
 
@@ -137,6 +145,7 @@ export const App = () => {
                 <Route path="leave-reasons" element={<GlobalLeaveReasonsPage />} />
                 <Route path="board-results" element={<BoardResultsPage />} />
                 <Route path="management-accounts" element={<ManagementAccountsPage />} />
+                <Route path="owner-accounts" element={<OwnerAccountsPage />} />
               </Route>
 
               {/* Admin Protected Routes */}
@@ -219,6 +228,22 @@ export const App = () => {
                 <Route path="notifications" element={<ManagementNotificationsPage />} />
                 <Route path="subscription" element={<ManagementSubscriptionPage />} />
                 <Route path="reports" element={<ManagementReportCentrePage />} />
+              </Route>
+
+              {/* Owner (business) Protected Routes */}
+              <Route
+                path="/business"
+                element={
+                  <ProtectedRoute allowedRoles={['BUSINESS_OWNER']}>
+                    <BusinessLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<BusinessOverviewPage />} />
+                <Route path="schools" element={<BusinessSchoolsPage />} />
+                <Route path="payments" element={<BusinessPaymentsPage />} />
+                <Route path="costs" element={<BusinessCostsPage />} />
+                <Route path="future" element={<BusinessFuturePage />} />
               </Route>
 
               {/* Catch-all */}
