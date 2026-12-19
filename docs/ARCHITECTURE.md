@@ -7,7 +7,7 @@ credentials are deliberately not in this file.
 ## 1. The whole system
 
 ```
- Browser (admin, teacher, parent, management, super admin, [owner: planned])
+ Browser (admin, teacher, parent, management, super admin, owner)
     |
     |  static files                         |  JSON over HTTPS, header: Authorization: Bearer <JWT>
     v                                       v
@@ -74,7 +74,7 @@ Rules:
 | `TEACHER` | own school | `/teacher` | own class work, own schedule sessions |
 | `PARENT` | own school | `/parent` | own child |
 | `SCHOOL_MANAGEMENT` | own school | `/management` | read-only portal, per-account permissions |
-| `BUSINESS_OWNER` (planned) | null | `/business` | `/api/business/**` only, no student data |
+| `BUSINESS_OWNER` | null | `/business` | `/api/business/**` only, no student data; accounts made by Super Admin at `/super-admin/owner-accounts` |
 
 How a request is checked:
 
@@ -143,6 +143,8 @@ $MVN -o -q -f school-management/pom.xml -pl school-app -am test -Dtest='NameOfTe
 $MVN -o -q -f school-management/pom.xml -pl school-app -am clean package -DskipTests -Dmaven.compiler.release=17
 # the website
 cd school-frontend && npx vite build
+# website unit tests (money formatting, Oracle estimate)
+cd school-frontend && npm test      # runs `node --test`; do not pass a directory (fails on Node 24)
 ```
 
 Run the jar with the same variables (port 8080, health at `/actuator/health`). Never use
