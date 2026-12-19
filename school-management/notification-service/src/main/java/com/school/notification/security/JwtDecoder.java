@@ -44,6 +44,18 @@ public class JwtDecoder {
         }
     }
 
+    public Long getUserId(String token) {
+        if (!StringUtils.hasText(token)) return null;
+        try {
+            Claims claims = Jwts.parserBuilder()
+                    .setSigningKey(getSigningKey()).build()
+                    .parseClaimsJws(token).getBody();
+            return claims.get("userId", Long.class);
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /** Extract the schoolId claim. Null for SUPER_ADMIN tokens (by design). */
     public Long getSchoolId(String token) {
         if (!StringUtils.hasText(token)) return null;

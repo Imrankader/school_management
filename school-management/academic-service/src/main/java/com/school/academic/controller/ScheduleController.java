@@ -37,7 +37,13 @@ public class ScheduleController {
         if (schoolId == null) {
             throw new BadRequestException("schoolId could not be resolved.");
         }
-        return ResponseEntity.ok(ApiResponse.success(scheduleService.getForClass(className, section, parsedDate, schoolId)));
+        List<ClassSchedule> entries = scheduleService.getForClass(className, section, parsedDate, schoolId);
+        // A teacher only ever receives the sessions assigned to them (the portal filter is not the protection).
+        String token = authHeader == null ? null : jwtDecoder.extractRaw(authHeader);
+        if (token != null && jwtDecoder.isValidToken(token) && "TEACHER".equals(normalizeRole(jwtDecoder.getRole(token)))) {
+            entries = scheduleService.visibleToTeacher(entries, jwtDecoder.getUserId(token), schoolId);
+        }
+        return ResponseEntity.ok(ApiResponse.success(entries));
     }
 
     @GetMapping("/classes")

@@ -28,10 +28,17 @@ public class NotificationServiceClient {
         send(className, message, schoolId);
     }
 
-    /** Broadcasts to all staff/teachers (audience = STAFF). */
-    public void notifyStaff(String message, Long schoolId) {
-        send("STAFF", message, schoolId);
+    /**
+     * Alerts ONE staff member (audience = STAFF_ID:<user id>): the teacher a session is assigned to. Other
+     * teachers never see it. (The notification module matches this token against the caller's own user id.)
+     */
+    public void notifyStaffMember(Long userId, String message, Long schoolId) {
+        if (userId == null) return;
+        send(STAFF_ID_PREFIX + userId, message, schoolId);
     }
+
+    /** Audience token of a single-staff-member alert; must match NotificationService.STAFF_ID_PREFIX. */
+    public static final String STAFF_ID_PREFIX = "STAFF_ID:";
 
     private void send(String audience, String message, Long schoolId) {
         Map<String, Object> body = new java.util.HashMap<>();

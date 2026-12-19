@@ -114,15 +114,29 @@ public class NotificationService {
 
     /** Teachers/staff fetch notifications targeted at STAFF (or the legacy TEACHERS/BOTH values). */
     public List<NotificationDTO> getNotificationsForStaffRole(Long schoolId) {
-        return getNotificationsForStaffRole(schoolId, false);
+        return getNotificationsForStaffRole(schoolId, false, null);
     }
 
-    public List<NotificationDTO> getNotificationsForStaffRole(Long schoolId, boolean scheduleOnly) {
+    /** Audience token of an alert for ONE staff member ("STAFF_ID:42"); ClassScheduleService sends these. */
+    public static final String STAFF_ID_PREFIX = "STAFF_ID:";
+
+    /**
+     * scheduleOnly = false: the staff notices of the Notifications module.
+     * scheduleOnly = true: the Daily Schedule alerts addressed to THIS teacher (STAFF_ID:{userId}) and nobody else's;
+     * the older school-wide STAFF schedule alerts cannot be attributed to a teacher, so they are not shown.
+     */
+    public List<NotificationDTO> getNotificationsForStaffRole(Long schoolId, boolean scheduleOnly, Long userId) {
         return notificationRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId).stream()
                 .filter(n -> inModule(n, scheduleOnly))
-                .filter(n -> matchesStaffAudience(n.getAudience()))
+                .filter(n -> scheduleOnly ? matchesStaffMember(n.getAudience(), userId) : matchesStaffAudience(n.getAudience()))
                 .map(this::toDTO)
                 .toList();
+    }
+
+    private boolean matchesStaffMember(String audience, Long userId) {
+        if (audience == null || audience.isBlank() || userId == null) return false;
+        String mine = STAFF_ID_PREFIX + userId;
+        return Arrays.stream(audience.split(",")).map(String::trim).anyMatch(t -> t.equalsIgnoreCase(mine));
     }
 
     /**

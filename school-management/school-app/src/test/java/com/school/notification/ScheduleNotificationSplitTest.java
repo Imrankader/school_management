@@ -39,13 +39,20 @@ class ScheduleNotificationSplitTest {
                 n(2, "Class 10", "[Schedule] Maths scheduled for Class 10 (A) on 2026-11-27."),
                 n(3, "Class 10", "English updated for Class 10 on 2026-11-28 (A Block)."),
                 n(4, "ALL_STUDENTS,STAFF", "Holiday tomorrow."),
-                n(5, "STAFF", "Staff meeting at 4 pm.")));
+                n(5, "STAFF", "Staff meeting at 4 pm."),
+                n(6, "STAFF_ID:42", "[Schedule] Maths scheduled for Class 10 (A) on 2026-11-27."),
+                n(7, "STAFF_ID:43", "[Schedule] Maths scheduled for Class 9 (B) on 2026-11-27.")));
         NotificationService service = new NotificationService(repo);
 
         assertThat(service.getAllNotifications(7L)).extracting("id").containsExactly(4L, 5L);
-        assertThat(service.getAllNotifications(7L, true)).extracting("id").containsExactly(1L, 2L, 3L);
+        assertThat(service.getAllNotifications(7L, true)).extracting("id").containsExactly(1L, 2L, 3L, 6L, 7L);
         assertThat(service.getNotificationsForStaffRole(7L)).extracting("id").containsExactly(4L, 5L);
-        assertThat(service.getNotificationsForStaffRole(7L, true)).extracting("id").containsExactly(1L);
+        // each teacher gets only the schedule alerts addressed to them; the old school-wide STAFF alert (1) is nobody's
+        assertThat(service.getNotificationsForStaffRole(7L, true, 42L)).extracting("id").containsExactly(6L);
+        assertThat(service.getNotificationsForStaffRole(7L, true, 43L)).extracting("id").containsExactly(7L);
+        assertThat(service.getNotificationsForStaffRole(7L, true, 99L)).isEmpty();
+        assertThat(service.getNotificationsForStaffRole(7L, true, null)).isEmpty();
+        assertThat(service.getNotificationsForStaffRole(7L, false, 42L)).extracting("id").containsExactly(4L, 5L);
         assertThat(service.getNotificationsForStudentRole(99L, "Class 10", 7L)).extracting("id").containsExactly(4L);
         assertThat(service.getNotificationsForStudentRole(99L, "Class 10", 7L, true)).extracting("id").containsExactly(2L, 3L);
     }

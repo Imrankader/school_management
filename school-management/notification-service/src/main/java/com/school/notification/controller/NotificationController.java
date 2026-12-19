@@ -131,7 +131,7 @@ public class NotificationController {
         Long schoolId = jwtDecoder.getSchoolId(token);
 
         if ("TEACHER".equals(role)) {
-            return ResponseEntity.ok(ApiResponse.success(notificationService.getNotificationsForStaffRole(schoolId, scheduleOnly)));
+            return ResponseEntity.ok(ApiResponse.success(notificationService.getNotificationsForStaffRole(schoolId, scheduleOnly, jwtDecoder.getUserId(token))));
         } else if ("PARENT".equals(role) || "STUDENT".equals(role)) {
             Long studentId = jwtDecoder.getStudentId(token);
             List<NotificationDTO> notifications = notificationService.getNotificationsForStudentRole(studentId, className, schoolId, scheduleOnly);

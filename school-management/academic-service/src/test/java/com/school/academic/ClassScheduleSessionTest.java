@@ -32,7 +32,8 @@ public class ClassScheduleSessionTest {
     private void setUp() {
         repo = Mockito.mock(ClassScheduleRepository.class);
         Mockito.when(repo.save(Mockito.any(ClassSchedule.class))).thenAnswer(inv -> inv.getArgument(0));
-        service = new ClassScheduleService(repo, Mockito.mock(NotificationServiceClient.class));
+        service = new ClassScheduleService(repo, Mockito.mock(NotificationServiceClient.class),
+                Mockito.mock(com.school.common.module.UserDirectoryApi.class));
     }
 
     @Test
