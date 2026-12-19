@@ -453,7 +453,7 @@ export const ParentDashboard = () => {
                   ['Father Name', child.fatherName || '—'],
                   ['Mother Name', child.motherName || '—'],
                   ['Parent Mobile', primaryMobile(child) || '—'],
-                  ['Alternative Mobile', alternativeMobiles(child) || '—'],
+                  ['Alternative Mobile', alternativeMobiles(child) || 'Not entered'],
                   ['Joining Date', child.joiningDate || '—'],
                 ].map(([label, val]) => (
                   <div key={label} style={{ padding: '0.65rem 0.85rem', background: 'var(--bg-main)', borderRadius: 'var(--radius-sm)' }}>
